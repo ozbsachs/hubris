@@ -1,0 +1,32 @@
+l1-A.png
+size: 512,128
+filter: Linear,Linear
+pma: false
+letter
+  bounds: 1,1,129,126
+glint_06
+  bounds: 132,1,45,63
+glint_07
+  bounds: 179,1,41,60
+glint_05
+  bounds: 222,1,49,56
+glint_04
+  bounds: 273,1,36,45
+glint_08
+  bounds: 311,1,19,34
+glint_03
+  bounds: 332,1,24,32
+glint_02
+  bounds: 358,1,21,20
+glint_01
+  bounds: 381,1,10,8
+crumb
+  bounds: 393,1,6,7
+glint_00
+  bounds: 401,1,1,1
+glint_09
+  bounds: 404,1,1,1
+glint_10
+  bounds: 407,1,1,1
+glint_11
+  bounds: 410,1,1,1

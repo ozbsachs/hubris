@@ -1,0 +1,32 @@
+l4-J.png
+size: 512,131
+filter: Linear,Linear
+pma: false
+letter
+  bounds: 1,1,88,129
+glint_06
+  bounds: 91,1,22,50
+glint_07
+  bounds: 115,1,22,42
+glint_05
+  bounds: 139,1,25,40
+glint_08
+  bounds: 166,1,28,31
+glint_04
+  bounds: 196,1,32,29
+glint_02
+  bounds: 230,1,24,21
+glint_03
+  bounds: 256,1,29,20
+glint_09
+  bounds: 287,1,28,18
+glint_01
+  bounds: 317,1,12,13
+crumb
+  bounds: 331,1,7,6
+glint_10
+  bounds: 340,1,15,5
+glint_00
+  bounds: 357,1,1,1
+glint_11
+  bounds: 360,1,2,1

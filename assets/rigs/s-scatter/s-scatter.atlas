@@ -1,0 +1,12 @@
+s-scatter.png
+size: 512,147
+filter: Linear,Linear
+pma: false
+disc
+  bounds: 1,1,147,145
+heat
+  bounds: 150,1,137,132
+rays_glow
+  bounds: 289,1,134,129
+face
+  bounds: 425,1,53,53

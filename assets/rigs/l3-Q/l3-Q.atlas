@@ -1,0 +1,32 @@
+l3-Q.png
+size: 512,131
+filter: Linear,Linear
+pma: false
+letter
+  bounds: 1,1,116,129
+glint_06
+  bounds: 119,1,47,63
+glint_05
+  bounds: 168,1,43,62
+glint_07
+  bounds: 213,1,39,62
+glint_08
+  bounds: 254,1,31,60
+glint_04
+  bounds: 287,1,36,57
+glint_03
+  bounds: 325,1,28,53
+glint_02
+  bounds: 355,1,18,42
+glint_09
+  bounds: 375,1,15,31
+glint_01
+  bounds: 392,1,4,11
+crumb
+  bounds: 398,1,6,6
+glint_00
+  bounds: 406,1,1,1
+glint_10
+  bounds: 409,1,1,1
+glint_11
+  bounds: 412,1,1,1

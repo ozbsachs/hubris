@@ -1,0 +1,14 @@
+w-wild.png
+size: 512,178
+filter: Linear,Linear
+pma: false
+glow
+  bounds: 1,1,163,176
+body
+  bounds: 166,1,134,170
+wing
+  bounds: 302,1,84,84
+curls
+  bounds: 388,1,45,30
+wax_drop
+  bounds: 435,1,5,7

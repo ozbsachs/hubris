@@ -1,0 +1,28 @@
+mascot.png
+size: 2048,751
+filter: Linear,Linear
+pma: false
+torso
+  bounds: 1,1,553,547
+wing_r
+  bounds: 556,1,452,489
+wing_l
+  bounds: 1010,1,252,339
+arm_l
+  bounds: 1264,1,194,337
+legs
+  bounds: 1460,1,380,226
+cloth_trail
+  bounds: 1,550,327,200
+head
+  bounds: 330,550,158,143
+curls
+  bounds: 490,550,106,139
+feather_2
+  bounds: 598,550,78,112
+wax_drip
+  bounds: 678,550,21,69
+feather_3
+  bounds: 701,550,72,55
+feather_1
+  bounds: 775,550,61,28

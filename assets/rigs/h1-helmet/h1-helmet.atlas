@@ -1,0 +1,34 @@
+h1-helmet.png
+size: 512,131
+filter: Linear,Linear
+pma: false
+wing_l
+  bounds: 1,1,62,129
+wing_r
+  bounds: 65,1,63,123
+bowl
+  bounds: 130,1,74,105
+glint_06
+  bounds: 206,1,32,52
+glint_05
+  bounds: 240,1,32,49
+glint_07
+  bounds: 274,1,27,47
+glint_04
+  bounds: 303,1,30,43
+glint_08
+  bounds: 335,1,24,42
+glint_03
+  bounds: 361,1,26,35
+glint_09
+  bounds: 389,1,17,29
+glint_02
+  bounds: 408,1,17,19
+glint_01
+  bounds: 427,1,5,5
+glint_00
+  bounds: 434,1,1,1
+glint_10
+  bounds: 437,1,1,1
+glint_11
+  bounds: 440,1,1,1

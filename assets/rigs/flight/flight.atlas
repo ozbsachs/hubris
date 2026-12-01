@@ -1,0 +1,32 @@
+flight.png
+size: 1024,378
+filter: Linear,Linear
+pma: false
+torso
+  bounds: 1,1,276,274
+wing_r
+  bounds: 279,1,226,244
+wing_l
+  bounds: 507,1,126,170
+arm_l
+  bounds: 635,1,97,168
+legs
+  bounds: 734,1,190,113
+cloth_trail
+  bounds: 1,277,164,100
+flame
+  bounds: 167,277,36,80
+head
+  bounds: 205,277,79,72
+curls
+  bounds: 286,277,53,70
+feather_2
+  bounds: 341,277,39,56
+wax_drip
+  bounds: 382,277,10,34
+feather_3
+  bounds: 394,277,36,28
+feather_1
+  bounds: 432,277,30,14
+wax_drop
+  bounds: 464,277,8,10

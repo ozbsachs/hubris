@@ -1,0 +1,34 @@
+h4-amphora.png
+size: 512,149
+filter: Linear,Linear
+pma: false
+amphora
+  bounds: 1,1,104,147
+shimmer_06
+  bounds: 107,1,40,29
+shimmer_05
+  bounds: 149,1,39,28
+shimmer_07
+  bounds: 190,1,40,28
+shimmer_04
+  bounds: 232,1,27,26
+shimmer_09
+  bounds: 261,1,35,24
+shimmer_08
+  bounds: 298,1,39,23
+shimmer_10
+  bounds: 339,1,24,12
+shimmer_03
+  bounds: 365,1,6,9
+shimmer_11
+  bounds: 373,1,14,7
+shimmer_12
+  bounds: 389,1,5,5
+shimmer_02
+  bounds: 396,1,3,3
+shimmer_00
+  bounds: 401,1,1,1
+shimmer_01
+  bounds: 404,1,1,1
+shimmer_13
+  bounds: 407,1,2,1

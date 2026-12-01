@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>HUBRIS</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0d0b0a; touch-action: none; -webkit-user-select: none; user-select: none; }
+  canvas { display: block; }
+  #boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #boot i { width: 38vmin; height: 3px; background: #2a211a; position: relative; overflow: hidden; }
+  #boot b { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #d9a441; transition: width .2s; }
+  #boot { flex-direction: column; gap: 14px; }
+  #boot em { font: 11px Georgia, serif; letter-spacing: 2px; color: #6b5636; font-style: normal; }
+</style>
+</head>
+<body>
+<div id="boot"><i><b id="bootbar"></b></i><em>PLAY MONEY. LOCAL SAMPLE.</em></div>
+<script>window.HUBRIS_STATIC = 1;</script>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>

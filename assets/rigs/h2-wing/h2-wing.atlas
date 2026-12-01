@@ -1,0 +1,18 @@
+h2-wing.png
+size: 512,149
+filter: Linear,Linear
+pma: false
+wing
+  bounds: 1,1,107,147
+feathers_mid
+  bounds: 110,1,40,60
+feathers_top
+  bounds: 152,1,39,46
+feather_b
+  bounds: 193,1,46,19
+drop_r
+  bounds: 241,1,6,16
+feather_a
+  bounds: 249,1,34,14
+drop_l
+  bounds: 285,1,4,14

@@ -1,0 +1,10 @@
+h3-labyrinth.png
+size: 512,149
+filter: Linear,Linear
+pma: false
+ring
+  bounds: 1,1,146,147
+centre
+  bounds: 149,1,44,44
+eyes_glow
+  bounds: 195,1,35,20
