@@ -3,6 +3,8 @@
 // Layout of the face: the sun half on the left, the sea half on the right, the two rare wedges sit on the seam,
 // MAX WIN at the top, HE SURVIVES at the bottom. The pointer (the sun ornament) is at the top.
 import { spr, fitW, fitBox, burst, screenLayer, waitTap, cardGo, autoCard } from './fxkit.js';
+import { upToFit } from './plate.js';
+import { audio } from './audio.js';
 
 let X;
 export function initFate(ctx) { X = ctx; }
@@ -44,6 +46,9 @@ export async function playWheel(fate) {
   // pointer: the gold sun ornament above the wheel, pointing down at the face
   const ptr = spr('sunorn', 0.5, 0.85); fitW(ptr, R * 0.42); ptr.position.set(cx, cy - R * 0.9); c.addChild(ptr);
   const tick = new PIXI.Graphics().poly([-R * 0.05, 0, R * 0.05, 0, 0, R * 0.09]).fill(0xe2c27a).stroke({ width: 2, color: 0x5a3a12 }); tick.position.set(cx, cy - R * 0.93); c.addChild(tick);
+  // how big it can go: UP TO 15,000x beside the wheel on a laptop, under the result on a phone (polish bar line 21)
+  const upL = portrait ? upToFit(c, cx, cy + R + u * 0.25, W * 0.86, u * 0.075, false) : upToFit(c, (cx - R - u * 0.05) / 2, cy, (cx - R) * 0.82, u * 0.075, false);
+  X.RECTS.fateUpTo = (() => { const b = upL.getBounds(); return { x: b.x, y: b.y, w: b.width, h: b.height }; })();
   wheel.scale.set(0.6); wheel.alpha = 0; tween(wheel, { alpha: 1 }, 200); await tween(wheel.scale, { x: 1, y: 1 }, 380, E.back);
   // spin: wind back, fast turns, slow to the drawn slice
   const a = landAngle(fate), turns = 5;
@@ -55,7 +60,7 @@ export async function playWheel(fate) {
   let lastSeg = 0;
   await tween(o, { r: end }, 4200, t => 1 - Math.pow(1 - t, 3.4), () => {
     wheel.rotation = o.r; const seg = Math.floor(-o.r / deg(30));
-    if (seg !== lastSeg) { lastSeg = seg; ptr.rotation = 0.12; tween(ptr, { rotation: 0 }, 120, E.out); }
+    if (seg !== lastSeg) { lastSeg = seg; audio.cue('wheelTick'); ptr.rotation = 0.12; tween(ptr, { rotation: 0 }, 120, E.out); }
   });
   wheel.rotation = end;
   T('wheelLand', fate);

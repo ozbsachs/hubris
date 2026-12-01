@@ -9,6 +9,8 @@
 // BONUS BUY button sits, TOTAL WIN in the HUD, and an outro card with the total counting up (plus the win tier if it reached one).
 import { spr, fitW, fitH, fitBox, cover, plaque, amount, burst, screenLayer, waitTap, cardGo, autoCard, bonusMeta } from './fxkit.js';
 import { tierOf, TIERS } from './wintier.js';
+import { upToFit } from './plate.js';
+import { audio } from './audio.js';
 
 let X;
 const B = { active: false, type: 0, phase: null, kinds: new Map(), dae: null, daeAt: null, plaque: null, bet: 0, mode: null, lastFlightCell: null };
@@ -144,7 +146,10 @@ async function card(opts) {
     n.position.set(n._w / 2, -u * 0.0425); fsw.position.set(n._w + gap, 0); row.addChild(n); row.addChild(fsw);
     if (tot > W * 0.9) row.scale.set(W * 0.9 / tot);
     row.position.set(W / 2 - tot * row.scale.x / 2, y2); art.addChild(row);
+    y2 += u * 0.085 * row.scale.x;
   }
+  // how big it can go: UP TO 15,000x on every bonus card (polish bar line 21)
+  if (opts.upto) { const l = upToFit(art, W / 2, y2 + u * (portrait ? 0.075 : 0.055), W * 0.86, u * (portrait ? 0.08 : 0.06), false); l.alpha = 0; X.tween(l, { alpha: 1 }, 500); X.RECTS.cardUpTo = (() => { const b = l.getBounds(); return { x: b.x, y: b.y, w: b.width, h: b.height }; })(); }
   if (opts.line) { const l = spr(opts.line); fitBox(l, W * 0.9, u * 0.05); l.position.set(W / 2, H * (portrait ? 0.82 : 0.86)); art.addChild(l); }
   const tap = spr('t-taptostart'); fitBox(tap, W * 0.6, u * 0.05); tap.position.set(W / 2, H * (portrait ? 0.9 : 0.94)); art.addChild(tap);
   const pul = t => { if (!tap.destroyed) tap.alpha = 0.8 + 0.2 * Math.sin(performance.now() / 260); }; X.app.ticker.add(pul);
@@ -167,7 +172,7 @@ export async function enterBonus(type, bet, mode) {
   const { T } = X;
   Object.assign(B, { active: true, type, phase: 'free', bet, mode, kinds: new Map(), daeAt: null, lastFlightCell: null });
   T('bonusEnter', { type, mode });
-  await card({ name: NAME[type], spins: type === 3 ? 8 : 10, line: LINE[type], paint: BG[type] + '-full', icarus: true, dae: type === 2, tint: type === 3 ? 0xd8c0a0 : undefined,
+  await card({ name: NAME[type], spins: type === 3 ? 8 : 10, upto: true, line: LINE[type], paint: BG[type] + '-full', icarus: true, dae: type === 2, tint: type === 3 ? 0xd8c0a0 : undefined,
     under: async () => { await bgTo(BG[type]); amb.kind = type; hudOn(); setLeft(type === 3 ? 8 : 10); } });
 }
 
@@ -190,17 +195,17 @@ export async function exitBonus(totalX, bet) {
   let num = null, shown = -1, word = null, wordKey = null, jumped = false;
   const put = v => { if (num) num.destroy({ children: true }); num = amount(v, P.panel.w * 0.86, P.panel.h * 0.62); num.position.set(cx + P.panel.x + P.panel.w / 2, P.c.y + P.panel.y + P.panel.h * 0.2); c.addChild(num); };
   const setWord = key => {
-    if (key === wordKey) return; wordKey = key; if (word) word.destroy();
+    if (key === wordKey) return; wordKey = key; if (word) word.destroy(); X.T('tierWord', key);
     word = spr(key); fitBox(word, W * 0.8, u * 0.12); const sc = word.scale.x; word.position.set(cx, P.c.y + P.h / 2 + u * 0.08); word.scale.set(sc * 1.5); c.addChild(word);
     tween(word.scale, { x: sc, y: sc }, 320, E.back); burst(fxl, cx, word.y, { n: 24, speed: u * 0.6, life: 1000, size: Math.max(0.16, u / 2400), grav: u * 0.4 });
   };
   waitTap(L.veil, dur + 99999).then(() => { if (jumped) return; jumped = true; X.skipNow(); X.G.skip = false; });
   const o = { v: 0 };
   await tween(o, { v: 1 }, dur, E.out, e => {
-    const v = jumped ? total : Math.round(total * e / 1e4) * 1e4; if (v === shown) return; shown = v; put(v);
+    const v = jumped ? total : Math.round(total * e / 1e4) * 1e4; if (v === shown) return; shown = v; audio.cue('tick', e); put(v);
     const xv = v / bet; for (const q of TIERS) if (top && q.at <= top.at && xv >= q.at - 1e-9) setWord(q.key);
   });
-  jumped = true; put(total); if (top) setWord(top.key); cardGo();
+  jumped = true; put(total); if (top) setWord(top.key); cardGo(); audio.cue('countEnd', 'outro');
   burst(fxl, cx, P.c.y, { n: 34, speed: u * 0.8, life: 1200, size: Math.max(0.16, u / 2400), grav: u * 0.35 });
   T('outro', totalX);
   await hold('outro');
@@ -398,7 +403,7 @@ export async function lastFlight(ev) {
   T('lastFlight', ev.survived);
   setLeft(0);
   const mas = S.mascot; if (mas) tween(mas, { alpha: 0 }, 300);   // one Icarus on screen: the base mascot steps out while he flies
-  await card({ name: 't-lastflight', line: 'l-lastflight', auto: Math.min(autoCard(), 2600), icarus: true, paint: 'bg-wax-full' });
+  await card({ name: 't-lastflight', upto: true, line: 'l-lastflight', auto: Math.min(autoCard(), 2600), icarus: true, paint: 'bg-wax-full' });
   await dimAll(0.3, []);
   const FR = X.FR(), sunY = X.META.sun[1] * FR.k * 0.42 - FR.top;   // the sun face painted on the frame, in well units
   // Icarus lifts off the middle of the board and climbs to the sun painted on the frame

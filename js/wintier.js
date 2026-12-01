@@ -2,6 +2,7 @@
 // the amount counting up inside the plaque. The tier word steps up as the count passes each line (never shows the total early).
 // Tap (or SPIN / Space) jumps the count to the end. Lines are in base-bet multiples.
 import { spr, fitW, fitBox, plaque, amount, burst, screenLayer, waitTap, cardGo } from './fxkit.js';
+import { audio } from './audio.js';
 
 export const TIERS = [{ at: 20, key: 't-bigwin', ms: 2400 }, { at: 50, key: 't-megawin', ms: 3600 }, { at: 150, key: 't-epicwin', ms: 5000 }, { at: 15000, key: 't-maxwin', ms: 5600 }];
 export const tierOf = x => { let t = null; for (const q of TIERS) if (x >= q.at - 1e-9) t = q; return t; };
@@ -40,13 +41,13 @@ export async function showTier(x, bet) {
   const run = tween(o, { v: 1 }, dur, E.out, e => {
     const v = jumped ? total : Math.round(total * e / 1e4) * 1e4;
     if (v !== shown) {
-      shown = v; if (num) num.destroy({ children: true });
+      shown = v; audio.cue('tick', e); if (num) num.destroy({ children: true });
       num = amount(v, P.panel.w * 0.86, P.panel.h * 0.62); num.position.set(cx + (P.panel.x + P.panel.w / 2) , P.c.y + P.panel.y + P.panel.h * 0.2); c.addChild(num);
       const xv = v / bet; for (const q of TIERS) if (xv >= q.at - 1e-9 && q.at <= top.at) setWord(q.key);
     }
     if (jumped) o.v = 1;
   });
-  await run; jumped = true;
+  await run; jumped = true; audio.cue('countEnd', top.key);
   if (num) num.destroy({ children: true });
   num = amount(total, P.panel.w * 0.86, P.panel.h * 0.62); num.position.set(cx + (P.panel.x + P.panel.w / 2), P.c.y + P.panel.y + P.panel.h * 0.2); c.addChild(num);
   setWord(top.key);

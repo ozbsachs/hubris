@@ -12,6 +12,10 @@ import { initBonus, bonusState, enterBonus, exitBonus, spinStart, landWilds, bef
 import { initBuy, openBuy, buyOpen, closeBuy, buyNow } from './buy.js';
 import { initFate, playWheel } from './fate.js';
 import { initWinTier, showTier, tierOf } from './wintier.js';
+// polish bar line 21: logo plate + WIN UP TO 15,000x, the Sun ladder strip, the near-trigger tease, the rules screen
+import { initPlate, placePlateLaptop, placePlatePhone, placeLadder, ladderLand, ladderReset, teaseOn, teaseOff, teaseAddDisc, teasing } from './plate.js';
+import { initRules, openRules, rulesOpen } from './rules.js';
+import { audio, initAudio, onTrace } from './audio.js';   // sound: most cues come from the trace (onTrace), a few are called where they happen
 
 // ---------- params, trace ----------
 const Q = new URLSearchParams(location.search);
@@ -23,7 +27,7 @@ const HOLD = +(Q.get('hold') || 0);            // screenshots: pause this many m
 const API = 1e6;
 const trace = [];
 const DEBUG = Q.has('debug');
-const T = (ev, data) => { if (DEBUG) console.log('T', ev, JSON.stringify(data)); trace.push({ t: Math.round(performance.now()), ev, data }); if (trace.length > 400) trace.shift(); };
+const T = (ev, data) => { if (DEBUG) console.log('T', ev, JSON.stringify(data)); trace.push({ t: Math.round(performance.now()), ev, data }); if (trace.length > 400) trace.shift(); try { onTrace(ev, data); } catch (e) { console.warn('audio', e); } };
 
 // ---------- server ----------
 // static play page (no server): window.HUBRIS_STATIC (set by tools/build-static.js) or &static=1 routes every call to the in-browser
@@ -46,7 +50,7 @@ async function call(path, body) {
 const SYM_IDS = ['h1-helmet', 'h2-wing', 'h3-labyrinth', 'h4-amphora', 'h5-wreath', 'l1-A', 'l2-K', 'l3-Q', 'l4-J', 'w-wild', 's-scatter'];
 const IC = 9, SC = 10;
 const UI = ['frame', 'bg-land', 'bg-port', 'btn-spin', 'btn-buy', 'btn-menu', 'btn-sound', 'btn-info', 'btn-turbo', 'btn-minus', 'btn-plus',
-  'w-balance', 'w-win', 'w-bet', 't-sun', 't-sea', 't-survives', 't-freespins', 't-soon', 't-totalwin', 't-base', 't-boost', 't-super', 't-fate', 't-bigwin'];
+  'w-balance', 'w-win', 'w-bet', 't-sun', 't-sea', 't-survives', 't-freespins', 't-soon', 't-totalwin', 't-base', 't-boost', 't-super', 't-fate', 't-bigwin', 'logo', 't-winupto', 't-upto'];
 const GLYPHS = { '0': 'd-0', '1': 'd-1', '2': 'd-2', '3': 'd-3', '4': 'd-4', '5': 'd-5', '6': 'd-6', '7': 'd-7', '8': 'd-8', '9': 'd-9', '$': 'd-dollar', 'x': 'd-x', '.': 'd-dot', ',': 'd-comma' };
 const tex = {}, rigData = {};
 let META, BMETA;
@@ -65,6 +69,8 @@ async function loadAll() {
   const tick = () => { done++; bar.style.width = Math.round(done / total * 100) + '%'; };
   const books = STATIC ? import('./rgs-local.js').then(async m => { LOCAL = m; await m.init('books/', tick); T('static', { modes: m.modeCount() }); }) : null;
   await Promise.all(list.map(async ([k, u]) => { tex[k] = await PIXI.Assets.load(u); tick(); }));
+  // the game's own fonts (assets/fonts, SIL OFL): the rules text and the play-money note; never a system font
+  try { await Promise.all(['700 20px HubrisTitle', '700 20px HubrisBody'].map(f => document.fonts.load(f))); } catch (e) { T('fontErr', String(e && e.message || e)); }
   if (books) await books;
   // the Rigby rigs; a rig that will not load falls back to its still and says so (E9)
   await Promise.all([...SYM_IDS, 'mascot'].map(async id => {
@@ -134,6 +140,7 @@ const BOARD = { cell: 100 };
 let FR;         // frame geometry in board units
 
 async function main() {
+  initAudio({ T, G });
   await app.init({ resizeTo: window, background: '#0d0b0a', antialias: true, resolution: Math.min(window.devicePixelRatio || 1, 2), autoDensity: true, preference: 'webgl' });
   await loadAll();
   await makeFxTextures();
@@ -143,9 +150,10 @@ async function main() {
   app.ticker.add(t => stepTweens(t.deltaMS)); app.ticker.add(pulseTick); app.ticker.add(t => stepParticles(t.deltaMS));
   buildScene();
   initBonus(X);
+  initPlate(X); initRules(X);
   layout();
   window.addEventListener('resize', layout);
-  window.addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); if (buyOpen()) return; onSpin(); } });
+  window.addEventListener('keydown', e => { if (e.code === 'Space') { if (rulesOpen()) return; e.preventDefault(); if (buyOpen()) return; onSpin(); } });
   await auth();
   T('ready');
 }
@@ -231,7 +239,7 @@ class Cell {
     // fire and water replace the tile; the sun (multiplier) sits on burning ground (painted looks in fx.js)
     if (kind !== 'fire' && kind !== 'water' && kind !== 'sun') return;
     const s = FX.dressWild(this, kind, mult);
-    this.base.visible = false; this.wild = kind; if (kind === 'sun') this.mult = mult;
+    this.base.visible = false; this.wild = kind; if (kind === 'sun') { this.mult = mult; ladderLand(mult); }
     if (this.rig) { giveRig(this.rig); this.rig = null; }
     return s;
   }
@@ -258,6 +266,7 @@ const randStill = () => tex['still-' + SYM_IDS[Math.random() < 0.06 ? IC : Math.
 async function spinBoard(rec) {
   const pre = rec.pre || rec.grid;
   for (let r = 0; r < R; r++) for (let h = 0; h < H; h++) { const c = S.cells[r][h]; c.clearWild(); c.root.tint = 0xffffff; c.root.scale.set(1); c.root.alpha = 1; }
+  ladderReset();
   // wind-up
   await Promise.all(S.reelC.map((rc, r) => tween(rc, { y: -14 }, 110, E.out)));
   const spinning = S.reelC.map(() => true), speed = 3.2;   // cells per 100 ms
@@ -268,7 +277,7 @@ async function spinBoard(rec) {
   }
   const spinTick = t => {
     for (let r = 0; r < R; r++) if (spinning[r]) {
-      offs[r] += t.deltaMS * speed * CELL / 100 * (G.turbo ? 1.35 : 1);
+      offs[r] += t.deltaMS * speed * CELL / 100 * (G.turbo ? 1.35 : 1) * (teasing() ? 0.42 : 1);   // the tease slows the reels still spinning
       while (offs[r] >= CELL) { offs[r] -= CELL; const ch = S.strips[r].children; const last = ch[ch.length - 1]; S.strips[r].removeChild(last); last.texture = randStill(); last.width = last.height = TILE; S.strips[r].addChildAt(last, 0); }
       S.strips[r].children.forEach((s, i) => { s.y = (i - 1) * CELL + CELL / 2 + offs[r]; s.scale.y = s.scale.x * 1.08; });
     }
@@ -278,18 +287,36 @@ async function spinBoard(rec) {
   T('spinStart');
   await wait(380);
   const stagger = 115;
+  let discs = 0;   // sun-disc scatters landed so far (near-trigger tease, visual only: the book already holds the result)
   for (let r = 0; r < R; r++) {
-    if (r) await wait(stagger);
+    if (r) await wait(stagger + (teasing() ? (r === R - 1 ? 900 : 620) : 0));
     spinning[r] = false; S.strips[r].visible = false;
     const col = S.cells[r];
     for (let h = 0; h < H; h++) { col[h].setSymbol(pre[r][h], false); col[h].root.visible = true; }
     S.reelC[r].y = -CELL * 1.2;
+    wait(110).then(() => audio.reelStop(r, pre));   // the thud when the reel first meets its place (the back ease crosses home early)
     tween(S.reelC[r], { y: 0 }, 260, E.back).then(() => { for (let h = 0; h < H; h++) col[h].setSymbol(pre[r][h], true); T('reelLand', r); });
+    for (let h = 0; h < H; h++) if (pre[r][h] === SC) { discs++; if (teasing()) teaseAddDisc(col[h]); }
+    if (!teasing() && discs >= 2 && r < R - 1) {
+      const dc = []; for (let rr = 0; rr <= r; rr++) for (let h = 0; h < H; h++) if (pre[rr][h] === SC) dc.push(S.cells[rr][h]);
+      teaseOn(dc); teaseDim(r, true); T('teaseAt', { reel: r, discs }); await wait(260); await hold('tease');
+    } else if (teasing()) teaseDim(r, true);
   }
   await wait(270);
+  if (teasing()) { await hold('tease-landed'); teaseDim(R - 1, false); await teaseOff(); }
   app.ticker.remove(spinTick);
   for (let r = 0; r < R; r++) { S.reelC[r].y = 0; for (let h = 0; h < H; h++) if (!S.cells[r][h].rig && rigData[SYM_IDS[pre[r][h]]]) S.cells[r][h].setSymbol(pre[r][h], true); }
   T('land');
+}
+
+// tease: the landed reels darken a little (sun discs stay lit), the reels still spinning dim with them; off restores
+function teaseDim(upTo, on) {
+  const d = 0xa8a8a8;
+  for (let r = 0; r < R; r++) {
+    const landed = r <= upTo;
+    if (landed) for (let h = 0; h < H; h++) { const c = S.cells[r][h]; c.root.tint = on && c.sym !== SC ? d : 0xffffff; }
+    S.strips[r].tint = on && !landed ? d : 0xffffff;
+  }
 }
 
 // ---------- dim helper ----------
@@ -379,7 +406,7 @@ function button(key, onTap) {
   const s = new PIXI.Sprite(tex[key]); s.anchor.set(0.5); s.eventMode = 'static'; s.cursor = 'pointer';
   s.on('pointerdown', () => { s._down = true; s.scale.set(s._sc * 0.93); });
   s.on('pointerupoutside', () => { s._down = false; s.scale.set(s._sc); });
-  s.on('pointerup', () => { if (!s._down) return; s._down = false; s.scale.set(s._sc); onTap(); });
+  s.on('pointerup', () => { if (!s._down) return; s._down = false; s.scale.set(s._sc); if (key !== 'btn-spin') audio.cue('click'); onTap(); });
   s._sc = 1; S.hud.addChild(s); return s;
 }
 function setSize(s, w) { s._sc = w / s.texture.width; s.scale.set(s._sc); }
@@ -387,10 +414,11 @@ function buildHud() {
   S.hud = new PIXI.Container(); app.stage.addChild(S.hud);
   S.btn = {
     spin: button('btn-spin', onSpin), buy: button('btn-buy', () => openBuy()), menu: button('btn-menu', () => openBuy()),
-    info: button('btn-info', () => openBuy()), sound: button('btn-sound', () => { G.sound = !G.sound; S.btn.sound.alpha = G.sound ? 1 : 0.5; T('sound', G.sound); }),
+    info: button('btn-info', () => openRules()), sound: button('btn-sound', () => { G.sound = !G.sound; S.btn.sound.alpha = G.sound ? 1 : 0.5; T('sound', G.sound); }),
     turbo: button('btn-turbo', () => { G.turbo = !G.turbo; drawTurbo(); T('turbo', G.turbo); }),
     minus: button('btn-minus', () => stepBet(-1)), plus: button('btn-plus', () => stepBet(1)),
   };
+  S.btn.sound.alpha = G.sound ? 1 : 0.5;   // the stored Sound switch (audio.js)
   S.turboGlow = new PIXI.Sprite(tex.glow); S.turboGlow.anchor.set(0.5); S.turboGlow.blendMode = 'add'; S.turboGlow.visible = false; S.hud.addChildAt(S.turboGlow, 0);
   S.words = { balance: new PIXI.Sprite(tex['w-balance']), win: new PIXI.Sprite(tex['w-win']), bet: new PIXI.Sprite(tex['w-bet']) };
   for (const w of Object.values(S.words)) { w.anchor.set(0.5, 0); S.hud.addChild(w); }
@@ -414,7 +442,7 @@ function setBusy(b) { G.busy = b; for (const k of ['buy', 'menu', 'info', 'minus
 const X = {};
 function initModules() {
   Object.assign(X, { PIXI, app, S, tex, rigData, RigbySkeleton, tween, wait, E, G, T, hold, skipNow, showWord, numberSprite, money, winLabel, particles, cellXY, dimAll, undimAll,
-    canvasTex, STATIC, dressWild: FX.dressWild, multBadge: FX.multBadge, flyer: FX.flyer, fxBurst: FX.burst, R, H, CELL, TILE, STATE, RECTS, onLayout, refreshHud, modeCost, playRound, relayout: () => layout(), FR: () => FR, get META() { return META; } });
+    canvasTex, STATIC, dressWild: FX.dressWild, multBadge: FX.multBadge, flyer: FX.flyer, fxBurst: FX.burst, R, H, CELL, TILE, STATE, RECTS, onLayout, refreshHud, modeCost, playRound, relayout: () => layout(), FR: () => FR, faces: FX.faces, pace: () => pace(), get META() { return META; } });
   initKit(X, BMETA); initBuy(X); initFate(X); initWinTier(X);
 }
 
@@ -447,6 +475,7 @@ function layout() {
   const seaX = FR.left + (META.seaAt[0] - META.frameWell[0]) * FR.k;
   const seaR = { x: bx + seaX * sb, y: by + FR.stoneBottom * sb, w: META.sea[0] * FR.k * sb, h: (FR.h - FR.stoneBottom) * sb };
   Object.assign(RECTS, { well, stone, sun: sunR, sea: seaR });
+  placeLadder(portrait);   // the Sun ladder strip on the rail under the sun face (board units)
   const B = S.btn;
   if (!portrait) {
     // right column: small buttons, BALANCE, WIN, BET -/+, SPIN with turbo, BONUS BUY
@@ -467,10 +496,13 @@ function layout() {
     place(B.spin, cx, y + spin / 2, spin); place(B.turbo, cx + spin / 2 + small * 0.75, y + spin / 2, small * 0.9);
     y += spin + Hh * 0.035;
     place(B.buy, cx, y + u * 0.75 * 216 / 590 / 2, u * 0.75);
-    // mascot: left zone, feet on a fixed spot near the bottom
+    // the logo plate: top of the left zone, over the sky
+    const plateBottom = placePlateLaptop(m * 2, m * 1.5, boardR.x - m * 4, Hh * 0.3);
+    // mascot: left zone, feet on a fixed spot near the bottom, never up into the plate
     if (S.mascot) {
-      const zw2 = boardR.x - m * 2, mh = Math.min(Hh * 0.78, zw2 * 0.98 / (S.mascotBounds.w / S.mascotBounds.h)), ms = mh / S.mascotBounds.h;
-      S.mascot.scale.set(ms); const footX = m + zw2 / 2, footY = Hh - m - Hh * 0.04;
+      const zw2 = boardR.x - m * 2, footY = Hh - m - Hh * 0.04;
+      const mh = Math.min(Hh * 0.78, zw2 * 0.98 / (S.mascotBounds.w / S.mascotBounds.h), footY - plateBottom - m * 2), ms = mh / S.mascotBounds.h;
+      S.mascot.scale.set(ms); const footX = m + zw2 / 2;
       S.mascot.x = footX - (S.mascotBounds.x + S.mascotBounds.w / 2) * ms; S.mascot.y = footY - (S.mascotBounds.y + S.mascotBounds.h) * ms;
       RECTS.mascot = { x: footX - S.mascotBounds.w * ms / 2, y: footY - mh, w: S.mascotBounds.w * ms, h: mh };
     }
@@ -479,7 +511,8 @@ function layout() {
     place(B.menu, m + small / 2, m + small / 2, small); place(B.sound, W - m - small / 2, m + small / 2, small);
     place(B.info, m + small * 1.68, m + small / 2, small);   // top-left beside the menu, clear of the sun and the stone
     // controls row under the board: mascot | SPIN | turbo + buy
-    const rowH = Math.min(Hh - top - m - Hh * 0.095, W * 0.36);
+    const plateH = Math.round(Hh * 0.062);   // the logo plate band at the bottom
+    const rowH = Math.min(Hh - top - m - Hh * 0.095 - plateH, W * 0.36);
     const spin = Math.min(rowH * 0.92, W * 0.27);
     place(B.spin, W / 2, top + rowH / 2, spin);
     const rx = W / 2 + spin / 2 + (W - (W / 2 + spin / 2)) / 2;
@@ -500,6 +533,8 @@ function layout() {
     S.words.win.position.set(cols[1], hy); S.nums.win.position.set(cols[1], hy + wordH + 3);
     S.words.bet.position.set(cols[2], hy); S.nums.bet.position.set(cols[2], hy + wordH + 3);
     const pm = small * 0.72; place(B.minus, cols[2] - W * 0.145, hy + wordH * 0.9, pm); place(B.plus, cols[2] + W * 0.145, hy + wordH * 0.9, pm);
+    const py = Math.max(hy + wordH + 3 + S.hudNumH * 1.15, B.minus.y + pm / 2) + m * 0.8;
+    placePlatePhone(m, py, W - m * 2, Math.max(16, Math.min(Hh - m - py, plateH * 1.25)));
   }
   S.turboGlow.position.set(B.turbo.x, B.turbo.y); S.turboGlow.width = S.turboGlow.height = B.turbo.width * 1.9;
   refreshHud();
@@ -526,7 +561,7 @@ async function auth() {
 
 // one spin of the selected base mode (Duel Boost when its toggle is on)
 function onSpin() {
-  if (buyOpen()) return;
+  if (buyOpen() || rulesOpen()) return;
   if (G.busy) { if (cardWaiting()) cardGo(); else skipNow(); return; }
   playRound(STATE.boost ? 'BOOST' : 'BASE');
 }
@@ -591,9 +626,9 @@ async function playEvents(events, bet, mode) {
 // ---------- debug surface for tests ----------
 let frames = 0, fpsT = performance.now(), fps = 60, fpsLog = [];
 window.__hubris = {
-  trace, rects: () => JSON.parse(JSON.stringify(RECTS)), get busy() { return G.busy; }, get fps() { return fps; }, fpsLog,
+  trace, audio, rects: () => JSON.parse(JSON.stringify(RECTS)), get busy() { return G.busy; }, get fps() { return fps; }, fpsLog,
   spin: () => { onSpin(); return true; }, turbo: v => { G.turbo = !!v; drawTurbo(); }, state: STATE,
-  buy: m => { buyNow(m); return true; }, openBuy: () => { openBuy(); return true; }, closeBuy: () => { closeBuy(); return true; }, tap: () => cardGo(), boost: v => { STATE.boost = !!v; refreshHud(); },
+  buy: m => { buyNow(m); return true; }, rules: () => { openRules(); return true; }, closeRules: () => { const b = document.querySelector('#hb-rules .hb-close'); if (b) b.click(); return true; }, openBuy: () => { openBuy(); return true; }, closeBuy: () => { closeBuy(); return true; }, tap: () => cardGo(), boost: v => { STATE.boost = !!v; refreshHud(); },
   bonus: () => ({ active: bonusState.active, type: bonusState.type, phase: bonusState.phase, left: bonusState.left }), meshes: () => { let n = 0; for (const c of S.cells.flat()) if (c.rig) n++; return n; },
 };
 if (DEBUG) setInterval(() => console.log('T mem', JSON.stringify({ heap: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : -1, stage: app.stage ? countKids(app.stage) : 0, tweens: tweens.size, pools: Object.values(rigPool).reduce((a, p) => a + p.length, 0) })), 1000);

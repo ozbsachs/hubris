@@ -119,7 +119,7 @@ export function mascotReact(name) {
 
 // ---------- the Icarus flight ----------
 // sun and sea faces in well units (painted into the frame above and below the well)
-function faces() {
+export function faces() {
   const M = C.META(), FR = C.FR(), k = FR.k;
   return { sun: { x: (M.sunAt[0] + M.sun[0] / 2 - M.frameWell[0]) * k, y: (M.sun[1] * 0.45 - M.frameWell[1]) * k },
     sea: { x: (M.seaAt[0] + M.sea[0] / 2 - M.frameWell[0]) * k, y: 600 + (M.seaAt[1] + M.sea[1] * 0.36 - M.frameWell[3]) * k } };
@@ -267,7 +267,7 @@ async function surviveFlight(f, c, ic, x, y, up, F, wordY) {
 // SUN lands: his cell burns into the multiplier wild, fire runs to the 4 side cells
 async function sunLand(f, c) {
   const { E, tween, wait, CELL, TILE, S } = C, [x, y] = C.cellXY(f.reel, f.row);
-  const d = c.setWild('sun', f.mult || 2); c.root.tint = 0xffffff;
+  const d = c.setWild('sun', f.mult || 2); c.root.tint = 0xffffff; C.T('sunLand', f.mult || 2);
   c.wildLayer.scale.set(0.2); tween(c.wildLayer.scale, { x: 1, y: 1 }, 300, E.back);
   burst(x, y, CELL * 2.1); particles(x, y, 'fire', 12, 50);
   await wait(110);
@@ -288,7 +288,7 @@ async function sunLand(f, c) {
 // SEA lands: a wave climbs his reel from the sea and floods it wild; the flood's stack flips the next reel (engine rule)
 export async function flood(f) {
   const { E, tween, wait, CELL, H, S, PIXI } = C, r = f.flood, x0 = r * CELL;
-  const col = new PIXI.Container(); S.fx.addChild(col);
+  const col = new PIXI.Container(); S.fx.addChild(col); C.T('flood', r);
   const body = new PIXI.TilingSprite({ texture: C.tex['fx-water'], width: CELL, height: 1 }); body.tileScale.set(CELL / C.tex['fx-water'].width); body.x = x0; body.y = 600; body.alpha = 0.95; col.addChild(body);
   const crest = new PIXI.Sprite(C.tex['fx-crest']); crest.anchor.set(0.5, 0.78); const ck = CELL * 1.7 / crest.texture.width; crest.scale.set(ck); crest.x = x0 + CELL / 2; crest.y = 600; col.addChild(crest);
   const o = { p: 0 }; let flooded = H;

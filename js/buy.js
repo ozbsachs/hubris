@@ -53,8 +53,8 @@ export function openBuy() {
   });
   const by = py + ph - rowH * 0.42, back = plate(pw * 0.3, rowH * 0.42, false); back.position.set(W / 2, by); back.eventMode = 'static'; back.cursor = 'pointer'; back.on('pointertap', closeBuy); c.addChild(back);
   const bk = spr('t-back'); fitBox(bk, pw * 0.2, rowH * 0.26); bk.position.set(W / 2, by); c.addChild(bk);
-  if (X.STATIC) {   // the static play page: say plainly it is play money on a local sample (small text, not lettering)
-    const note = new PIXI.Text({ text: 'PLAY MONEY ONLY. LOCAL SAMPLE OF THE MATH, NO REAL MONEY.', style: { fontFamily: 'Georgia, serif', fontSize: Math.max(10, Math.round(rowH * 0.11)), fill: 0xb08a3e, letterSpacing: 1 } });
+  if (X.STATIC) {   // the static play page: say plainly it is play money on a local sample (small text in the game's own font, assets/fonts)
+    const note = new PIXI.Text({ text: 'PLAY MONEY ONLY. LOCAL SAMPLE OF THE MATH, NO REAL MONEY.', style: { fontFamily: 'HubrisBody', fontWeight: '700', fontSize: Math.max(11, Math.round(rowH * 0.12)), fill: 0xb08a3e, letterSpacing: 1 } });
     note.anchor.set(0.5); note.position.set(W / 2, py + headH + ROWS.length * rowH + rowH * 0.11); if (note.width > pw * 0.92) note.scale.set(pw * 0.92 / note.width); c.addChild(note);
   }
   X.RECTS.buyMenu = { x: px, y: py, w: pw, h: ph };
