@@ -323,6 +323,23 @@ let FR;
 const RECTS = {};
 const onLayout = [];
 
+// the Hooligans spray-can open on the loader (index.html): it plays once the game is set up, is always seen whole (the HUBRIS logo has
+// popped in and held 0.8 s), then the splash opens. A tap, Space or Enter skips the hold. &noident=1 leaves it out (tests).
+function playIdent() {
+  const boot = document.getElementById('boot'), still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!boot || Q.get('noident')) return Promise.resolve();
+  return new Promise(done => {
+    let over = false, sign = false;
+    const end = why => { if (over) return; over = true; window.removeEventListener('keydown', key, true); boot.removeEventListener('pointerdown', tap); T('identDone', why); done(); };
+    const tap = () => { if (sign) end('tap'); };
+    const key = e => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); tap(); } };
+    const shown = () => { if (sign) return; sign = true; setTimeout(() => end('seen'), 800); };
+    boot.addEventListener('animationend', e => { if (e.animationName === 'hldPop') shown(); });
+    boot.addEventListener('pointerdown', tap); window.addEventListener('keydown', key, true);
+    setTimeout(() => end('timeout'), 6000);   // never holds the game if the animation does not report
+    requestAnimationFrame(() => requestAnimationFrame(() => { boot.classList.add('go'); T('ident'); if (still) shown(); }));
+  });
+}
 let readyGo; const readyP = new Promise(r => { readyGo = r; });
 async function main() {
   initAudio({ T, G, after: readyP });
@@ -351,8 +368,10 @@ async function main() {
     e.preventDefault();
     if (!autoOpen()) onSpin();
   });
+  const ident = playIdent();
   try { await auth(); }
   catch (e) { reveal(); T('launchError', String(e && (e.code || e.message) || e)); showError(errText(e), false); return; }
+  await ident;
   if (!REPLAY && !G.resume && Q.get('intro') !== '0') await showIntro(X);   // resolves once its art is decoded and it is mounted
   reveal();
   T('ready');
@@ -1959,13 +1978,25 @@ function flightRun(steps, i) {
   }
   return { run, next: j };
 }
-// at the end of a round (and of Wax Flight) a Sun no win used burns away, so nothing on the board looks pending
+// at the end of a round (and of Wax Flight) a Sun no win used burns away, so nothing on the board looks pending. A symbol takes its
+// cell, so the board never rests with a hole. Show only, after every win is counted: the pick never makes or grows a winning cluster.
+function quietSym(c, r) {
+  const at = (x, y) => x < 0 || x >= R || y < 0 || y >= H ? -1 : B[x][y] ? B[x][y].sym : -1;
+  const size = sym => { const seen = new Set([c * H + r]), q = [[c, r]];
+    while (q.length) { const [x, y] = q.pop(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = x + dx, b = y + dy, v = at(a, b), k = a * H + b; if (v >= 0 && !seen.has(k) && (v === sym || v === 9)) { seen.add(k); q.push([a, b]); } } }
+    return seen.size; };
+  let best = 0, low = 99; for (let i = 0; i < 9; i++) { const s = (c * 5 + r * 7 + i) % 9, n = size(s); if (n < low) { low = n; best = s; } }
+  return best;
+}
 async function clearSuns() {
   const left = []; for (let c = 0; c < R; c++) for (let r = 0; r < H; r++) { const p = B[c][r]; if (p && p.sym === SUNW) left.push([p, c, r]); }
   if (!left.length) return;
   T('sunsCleared', left.length);
   await Promise.all(left.map(([p, c, r]) => { B[c][r] = null; particles(cx(c), cy(r), 'ember', 6, 40, S.fx);
     return Promise.all([tween(p.root.scale, { x: 1.2, y: 1.2 }, 220, E.out), tween(p.root, { alpha: 0 }, 260, E.in)]).then(() => freePiece(p)); }));
+  await Promise.all(left.map(([, c, r]) => { if (B[c][r]) return; const p = makePiece(quietSym(c, r)); put(p, c, r); p.root.alpha = 0; p.root.scale.set(0.7);
+    return Promise.all([tween(p.root.scale, { x: 1, y: 1 }, 200, E.out), tween(p.root, { alpha: 1 }, 160, E.out)]); }));
+  T('sunsFilled', { cells: left.length, holes: B.flat().filter(p => !p).length });
 }
 
 // The Sea wash (review b112721 #4: it read as a flat teal bar): a painted wave rises out of the Sea god under the frame, breaks
@@ -2345,4 +2376,4 @@ window.__hubris = {
 main().then(() => {
   fpsT = performance.now(); frames = 0;
   app.ticker.add(() => { frames++; const now = performance.now(); if (now - fpsT >= 500) { fps = Math.round(frames * 1000 / (now - fpsT)); loadWatch(fps); fpsLog.push({ t: Math.round(now), fps, busy: G.busy }); if (fpsLog.length > 600) fpsLog.shift(); frames = 0; fpsT = now; } });
-}).catch(e => { console.error(e); T('fatal', String(e && e.message || e)); });
+}).catch(e => { console.error(e); T('fatal', String(e && e.message || e)); fail(e); });
