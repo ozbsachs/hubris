@@ -1,5 +1,5 @@
-w-wild.png
-size: 512,178
+w-wild-clean.png
+size: 512,241
 filter: Linear,Linear
 pma: false
 glow
@@ -8,7 +8,13 @@ body
   bounds: 166,1,134,170
 wing
   bounds: 302,1,84,84
+face_land
+  bounds: 388,1,44,61
+face_win
+  bounds: 434,1,44,61
+face_blink
+  bounds: 1,179,44,61
 curls
-  bounds: 388,1,45,30
+  bounds: 47,179,45,30
 wax_drop
-  bounds: 435,1,5,7
+  bounds: 94,179,5,7

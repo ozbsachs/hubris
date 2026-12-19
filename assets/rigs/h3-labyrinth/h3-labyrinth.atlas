@@ -4,7 +4,11 @@ filter: Linear,Linear
 pma: false
 ring
   bounds: 1,1,146,147
+centre_land
+  bounds: 149,1,62,62
+centre_win
+  bounds: 213,1,62,62
 centre
-  bounds: 149,1,44,44
+  bounds: 277,1,44,44
 eyes_glow
-  bounds: 195,1,35,20
+  bounds: 323,1,35,20

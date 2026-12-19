@@ -1,100 +1,139 @@
 // HUBRIS rules and paytable, behind the info button. A DOM page over the canvas (long text has to scroll on a phone), set in the
-// game's own fonts (assets/fonts: Cinzel for headings, Cormorant Garamond for text, both SIL OFL), never a system font.
-// Every number comes from assets/rules.json, which tools/make-rules-data.js writes from the locked math file.
+// game's inscription alphabet for display titles and the bundled reading face for the longer rules.
+// Every number comes from assets/rules.json, which tools/make-rules-data.js writes from the tumble engine's math block.
+import { carveTitles, inscription } from './lettering.js';
+import { closeIntro, mountPanel } from './intro.js';
 let X, DATA = null, ROOT = null;
 const loadData = () => DATA || (DATA = fetch('assets/rules.json').then(r => r.json()));
-export function initRules(ctx) { X = ctx; loadData(); injectCss(); }
+export function initRules(ctx) {
+  X = ctx; X.ruleBook = loadData();
+  X.ruleBook.then(data => { X.bonusSpins = data.bonus.spins; }, e => X.T('rulesError', String(e)));
+  injectCss();
+}
 export const rulesOpen = () => !!ROOT;
-export function closeRules() { if (!ROOT) return; ROOT.remove(); ROOT = null; X.T('rulesClose'); }
+export function closeRules() { if (!ROOT) return; ROOT.remove(); ROOT = null; window.removeEventListener('resize', placeBackSoon); X.T('rulesClose'); }
+// 81-fresh-review #7: the corner BACK key sat on the game's sound icon, which showed dimmed through the veil beside the page.
+// Where a settings / info / sound key lies in the veiled margin (not under the near-opaque page) under BACK, BACK steps down
+// below that row of keys, right-aligned with them; over the page (phones) it stays in the corner.
+const placeBackSoon = () => setTimeout(placeBack, 80);   // after the game's own relayout
+function placeBack() {
+  const b = ROOT && ROOT.querySelector('.hb-close'), page = ROOT && ROOT.querySelector('.hb-page'); if (!b || !page) return;
+  b.style.top = ''; b.style.right = '';
+  const r = b.getBoundingClientRect(), pg = page.getBoundingClientRect(), keys = ['menu', 'info', 'sound'].map(k => X.RECTS[k]).filter(Boolean);
+  const hit = keys.filter(k => k.x < r.right && k.x + k.w > r.left && k.y < r.bottom && k.y + k.h > r.top && (k.x >= pg.right || k.x + k.w <= pg.left));
+  if (!hit.length) return;
+  const below = Math.max(...keys.map(k => k.y + k.h)) + 8, right = Math.min(...keys.map(k => window.innerWidth - (k.x + k.w)));
+  b.style.top = below + 'px'; b.style.right = Math.max(4, right) + 'px';
+  X.T('rulesBack', { top: Math.round(below), right: Math.round(right) });
+}
 
 const fmtX = v => (v >= 1000 ? v.toLocaleString('en-US') : String(v)) + 'x';
 const pct = v => (Math.round(v * 10000) / 100).toString() + '%';
 const pay = v => { let s = v.toFixed(4).replace(/0+$/, '').replace(/\.$/, ''); return s + 'x'; };
 const DIG = { '0': 'd-0', '1': 'd-1', '2': 'd-2', '3': 'd-3', '4': 'd-4', '5': 'd-5', '6': 'd-6', '7': 'd-7', '8': 'd-8', '9': 'd-9', ',': 'd-comma', 'x': 'd-x', '.': 'd-dot' };
-const digits = s => [...s].map(ch => DIG[ch] ? `<img src="assets/ui/${DIG[ch]}.png" alt="">` : '').join('');
+const digits = s => [...s].map(ch => DIG[ch] ? `<img src="assets/ui/${DIG[ch]}.webp" alt="">` : '').join('');
 
 export async function openRules() {
   if (ROOT || X.G.busy) return;
+  closeIntro();
   const d = await loadData(); if (ROOT) return;
   const bet = X.STATE.bet, money = units => X.money(Math.round(units));
-  const M = [
-    ['Base game', d.prices.BASE, 'One spin of the base game.'],
-    ['Duel Boost', d.prices.BOOST, 'A base spin with Icarus wilds landing about twice as often.'],
-    ['Bonus Buy', d.prices.BUY, 'Starts Wax Flight.'],
-    ['Super Bonus Buy', d.prices.SUPER, 'Starts Father and Son with Daedalus already on reel 6 and a guided Icarus on spin 1.'],
-    ['Fate Wheel', d.prices.FATE, 'The wheel picks a fate, then a real spin plays it.'],
-  ];
-  const lfOdds = Math.round(1 / d.lastFlightSurvive).toLocaleString('en-US');
-  const [fSun, fSea, fMax, fHS] = d.fate, [oSun, oSea, oHS] = d.flight;
+  // words: math/tumble/TUMBLE-RULES.md (the math helper's rules lines); every number comes from rules.json (the math)
+  const M = [['Base game', d.prices.BASE, 'One spin of the base game.']];
+  if (!X.G.noBuy) {
+    for (const [mode, name, rule] of [
+      ['BUY', 'Wax Flight', `Starts Wax Flight with ${d.bonus.spins} free spins.`],
+      ['SUPER', 'Sun Flight', d.superFlight ? `Starts Wax Flight with ${d.superFlight.startScars} fire scars already on the board, and its Suns land at x${d.superFlight.minSun} or higher.` : 'Starts Wax Flight with a head start.'],
+      ['ANTE', 'Hubris Bet', 'Increases the chance of Wax Flight on each spin until switched off.'],
+    ]) {
+      const m = X.STATE.modes[mode];
+      if (d.prices[mode] || m?.cost || m?.costMultiplier) M.push([name, X.modeCost(mode), rule]);
+    }
+  }
   const el = document.createElement('div'); el.id = 'hb-rules'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Rules and paytable');
   el.innerHTML = `
   <div class="hb-scroll" tabindex="-1"><div class="hb-page">
     <header>
-      <img class="hb-logo" src="assets/ui/logo.png" alt="HUBRIS">
-      <div class="hb-upto"><img class="hb-word" src="assets/ui/t-winupto.png" alt="WIN UP TO"><span class="hb-dig" aria-label="${fmtX(d.cap)}">${digits(d.cap.toLocaleString('en-US') + 'x')}</span></div>
-      <p class="hb-key"><b>Max win ${fmtX(d.cap)}</b> the bet &middot; <b>RTP ${d.rtp.toFixed(2)}%</b> in every bet mode</p>
+      <img class="hb-logo" src="assets/ui/logo-clean.webp" alt="HUBRIS">
+      <div class="hb-upto"><span class="hb-word"></span><span class="hb-dig" aria-label="${fmtX(d.cap)}">${digits(d.cap.toLocaleString('en-US') + 'x')}</span></div>
+      <p class="hb-key"><b>Max win ${fmtX(d.cap)}</b> the bet &middot; <b>RTP ${d.rtp.toFixed(2)}%</b> in the base game</p>
     </header>
 
     <h2>How it pays</h2>
-    <p>Six reels, six rows: <b>46,656 ways</b>. A way pays left to right from reel 1 when the same symbol lands on 3 or more reels in a row. Every matching symbol on a reel adds ways. Pays below are for one way, in multiples of the total bet. When a way runs through Sun multiplier wilds, it pays the <b>sum</b> of their multipliers.</p>
+    <p>HUBRIS is played on 6 columns and 6 rows. <b>5 or more matching symbols touching</b> up, down, left or right form a cluster and pay. The bigger the cluster, the bigger the pay, up to 15 symbols and more. Every cluster on the board pays at once.</p>
+    <h3>Tumbles</h3>
+    <p>Winning symbols vanish, the symbols above fall down, and new symbols drop in from the top. Tumbles go on for as long as new clusters form. The WIN box counts up after every tumble, so it always shows the round's total so far.</p>
 
     <h2>Paytable</h2>
-    <p class="hb-small">Reels in a row (6, 5, 4, 3) and the pay for one way, in multiples of the total bet.</p>
+    <p class="hb-small">Pay for one cluster by its size, in multiples of the total bet.</p>
     <div class="hb-pay">${d.pay.map(p => `
       <div class="hb-sym"><img src="assets/sym/${p.id}.jpg" alt=""><div><div class="hb-name">${p.name}</div>
-        <table>${[3, 2, 1, 0].map(i => `<tr><td>${i + 3}</td><td>${pay(p.pays[i])}</td></tr>`).join('')}</table></div></div>`).join('')}
+        <table>${[0, 1, 2, 5, 10].map(i => `<tr><td>${d.sizes[i]}</td><td>${pay(p.pays[i])}</td></tr>`).join('')}</table></div></div>`).join('')}
     </div>
+    <details class="hb-full"><summary>Every size</summary><table class="hb-modes"><tr><th>Symbol</th>${d.sizes.map(z => `<th>${z}</th>`).join('')}</tr>
+      ${d.pay.map(p => `<tr><td><b>${p.name}</b></td>${p.pays.map(v => `<td>${pay(v)}</td>`).join('')}</tr>`).join('')}</table></details>
 
-    <h2>Icarus wild</h2>
-    <div class="hb-row"><img class="hb-ic" src="assets/sym/w-wild.jpg" alt=""><p>Icarus stands in for every pay symbol. Every Icarus that lands takes flight before wins are counted, and leaves with the spin:</p></div>
+    <h2>Icarus</h2>
+    <div class="hb-row"><img class="hb-ic" src="assets/sym/w-wild.jpg" alt=""><p>When no new cluster forms, each Icarus on the board flies, one after another, and the tumbles start again after each flight.</p></div>
     <ul>
-      <li><b>The Sun</b> (about ${pct(oSun)} of flights): his cell becomes a <b>Sun multiplier wild</b> and fire spreads to the 4 cells beside it (up, down, left, right), which turn wild.</li>
-      <li><b>The Sea</b> (about ${pct(oSea)}): the sea floods his whole reel wild.</li>
-      <li><b>He Survives</b> (about ${pct(oHS)}, 1 flight in ${Math.round(1 / oHS)}): both happen, and after the spin pays, <b>Eclipse</b> starts.</li>
-      <li><b>Six Icarus</b> on one spin pays the max win, ${fmtX(d.cap)}.</li>
+      <li><b>Sun</b>: his cell becomes a <b>Sun</b>, a wild with a multiplier.</li>
+      <li><b>Sea</b>: the sea washes his whole column away and new symbols fall in.</li>
+      <li><b>He Survives</b>: very rarely Icarus reaches the sun and the round pays the max win of ${fmtX(d.cap)}.</li>
     </ul>
-    <h3>The Sun ladder</h3>
-    <p>A Sun multiplier is always one of these values, never another. The strip under the sun face lights up to the value that lands.</p>
+    <h3>Suns</h3>
+    <p>A Sun is a <b>wild</b>: it joins any cluster it touches, and a cluster with a Sun in it is <b>multiplied by the Sun</b>.</p>
+    <p>A Sun stays on the board, falling with the tumbles, until it joins a win. In that tumble it counts in <b>every cluster it is part of</b>, then it <b>vanishes with the winning symbols</b>.</p>
+    <p>When Suns in a cluster touch, they <b>multiply each other</b> (x2 next to x5 = x10); Suns that do not touch <b>add</b> (x2 and a lone x5 = x7). The game shows the sum on the cluster every time.</p>
+    <p>Sun values are always one of these:</p>
     <div class="hb-ladder">${d.ladder.map(v => `<span>x${v}</span>`).join('')}</div>
 
-    <h2>Sun disc scatter and the bonuses</h2>
-    <div class="hb-row"><img class="hb-ic" src="assets/sym/s-scatter.jpg" alt=""><p>The sun disc pays nothing itself. 3, 4 or 5 anywhere start a bonus. Every bonus has Icarus wilds on its reels, and every bonus can reach ${fmtX(d.cap)}.</p></div>
-    <div class="hb-bonus"><h3>3 discs: Wax Flight, 10 free spins</h3><p>Fire and floods stay. Every plain wild made by fire or a flood sticks for the rest of the bonus. Icarus lands fresh each spin and leaves; his multiplier cell pays on that spin only.</p></div>
-    <div class="hb-bonus"><h3>4 discs: Father and Son, 10 free spins</h3><p>Daedalus is a walking wild. He enters on reel 6 and moves one reel left each spin; when he walks off reel 1 a new Daedalus enters on reel 6. An Icarus on his reel or the reel next to it is <b>guided</b>: his flight takes the better outcome for that board, and his multiplier climbs one step up the ladder.</p></div>
-    <div class="hb-bonus"><h3>5 discs (or He Survives): Eclipse, 8 free spins</h3><p>A chain reaction. More Icarus per spin, and fire or a flood that reaches another Icarus sets him off too, until nothing new fires.</p></div>
+    <h2>Wax Flight (free spins)</h2>
+    <div class="hb-row"><img class="hb-ic" src="assets/sym/s-scatter.jpg" alt=""><p><b>3 or more Sun Discs</b> on the board when a spin ends start <b>Wax Flight</b> with ${d.bonus.spins} free spins. The Sun Disc pays nothing itself.</p></div>
+    <div class="hb-bonus"><h3>Fire scars</h3><p>${d.bonus.minIcarus ? `Every free spin brings at least ${d.bonus.minIcarus} Icarus. ` : ''}Every Sun leaves a <b>fire scar</b> on its cell for the rest of Wax Flight. The scars feed the flights that follow: a Sun that lands on a fire scar goes up one step in the list above (x2 becomes x3, x5 becomes x10, up to x250).</p></div>
+    <div class="hb-bonus"><h3>More spins</h3><p>3 or more Sun Discs in a free spin add ${d.bonus.retrigger} more free spins, up to ${d.bonus.maxSpins} free spins in all.</p></div>
 
-    <h2>Last Flight</h2>
-    <p>About 1 bonus in 7, 3 or more sun discs land during the bonus (once per bonus). Icarus flies at the sun once more. About 1 time in ${lfOdds} <b>he survives: ${fmtX(d.cap)}</b>. Otherwise it is <b>The Fall</b>: 3 more spins, each with a guaranteed Icarus, and the board keeps every wild the bonus made.</p>
+    ${M.length > 1 ? `<h2>Bonus Buy</h2>
+    <p>Start Wax Flight with ${d.bonus.spins} free spins for ${X.modeCost('BUY').toLocaleString('en-US')}x the bet.${X.STATE.modes.SUPER || d.prices.SUPER ? ` Start Sun Flight for ${X.modeCost('SUPER').toLocaleString('en-US')}x the bet: Wax Flight that begins with ${d.superFlight ? d.superFlight.startScars + ' ' : ''}fire scars already on the board${d.superFlight ? `, with Suns from x${d.superFlight.minSun} up` : ''}.` : ''}${X.STATE.modes.ANTE || d.prices.ANTE ? ` Hubris Bet costs ${X.modeCost('ANTE').toLocaleString('en-US')}x the bet per spin and makes Wax Flight more likely on every spin.` : ''} Choose a flight and confirm the price to start. Wax Flight follows the same rules as in the base game. ${M.some(([name]) => name === 'Hubris Bet') ? 'Hubris Bet changes the price of each spin, including autoplay. Turn it off to return to the base price.' : ''}</p>` : ''}
 
     <h2>Bet modes</h2>
     <table class="hb-modes"><tr><th>Mode</th><th>Price</th><th>At your bet</th></tr>
       ${M.map(([n, p, t]) => `<tr><td><b>${n}</b><br><span>${t}</span></td><td>${p}x</td><td>${money(bet * p)}</td></tr>`).join('')}
     </table>
 
-    <h2>Fate Wheel: the true odds</h2>
-    <table class="hb-modes"><tr><th>Fate</th><th>Chance</th></tr>
-      <tr><td><b>Sun duel</b><br><span>One Icarus lands and wins the Sun.</span></td><td>${pct(fSun)}</td></tr>
-      <tr><td><b>Sea duel</b><br><span>One Icarus lands and wins the Sea.</span></td><td>${pct(fSea)}</td></tr>
-      <tr><td><b>Max win</b><br><span>${fmtX(d.cap)}.</span></td><td>${pct(fMax)}</td></tr>
-      <tr><td><b>He Survives</b><br><span>Into Eclipse.</span></td><td>${pct(fHS)}</td></tr>
-    </table>
-    <p>The wheel draws the two rare wedges wider than 1% so you can see them; the chances above are the real ones. Apart from the max win slice, a Fate Wheel round pays under ${fmtX(d.fateUnder)}.</p>
+    <h2>Controls</h2>
+    <ul>
+      <li><b>SPIN</b> plays one round at the bet shown. During a round, SPIN or a tap on the board skips to its end.${X.G.noSpace ? '' : ' The Space key does the same as SPIN.'}</li>
+      <li><b>- and +</b> beside BET lower and raise the bet, one step at a time, between rounds.</li>
+      ${X.G.noBuy ? '' : '<li><b>BUY</b> opens the flight menu: Wax Flight, Sun Flight and the Hubris Bet switch.</li>'}
+      ${X.autoDisabled() ? '' : '<li>The <b>circling arrows</b> open autoplay.</li>'}
+      <li>The <b>bolt</b> sets the speed: normal, turbo (one bolt) and super turbo (two bolts).</li>
+      <li>The <b>speaker</b> turns all sound on or off. The <b>M</b> key turns the music on or off.</li>
+      <li>The <b>gear</b> opens settings: <b>Sound</b> and <b>Music</b> switch on or off, the <b>Music volume</b> and <b>Effects volume</b> sliders set how loud each is${X.STATE.flags?.disabledTurbo ? '' : ', and <b>Normal</b>, <b>Turbo</b> and <b>Super turbo</b> set the speed'}.</li>
+      <li>The <b>i</b> opens these rules.</li>
+      <li><b>Back</b> closes any panel (settings, rules, autoplay or the flight menu) without changing anything. The Escape key does the same.</li>
+      ${X.G.noBuy ? '' : '<li>In the flight menu, <b>BUY</b> on a flight opens a confirm screen with its price: <b>BUY</b> there starts it, <b>Back</b> cancels. The Hubris Bet switch turns the higher spin price on or off.</li>'}
+    </ul>
 
     <h2>Good to know</h2>
     <ul>
       <li>Max win is <b>${fmtX(d.cap)}</b> the bet. A round that reaches it ends there and pays ${fmtX(d.cap)}.</li>
-      <li>RTP (return to player) is <b>${d.rtp.toFixed(2)}%</b> in every bet mode. It is a long-run average over very many rounds, not a promise for any session.</li>
-      <li>Each round's result is decided when the round starts. The flights, the tease of a near bonus and the wheel only show it.</li>
-      <li>Malfunction voids all pays and plays.</li>
+      <li>RTP (return to player) is <b>${d.rtp.toFixed(2)}%</b>. It is a long-run average over very many rounds, not a promise for any session.</li>
+      <li>Each round's result is decided when the round starts. The tumbles and the flights only show it.</li>
+      ${X.autoDisabled && X.autoDisabled() ? '' : '<li><b>Autoplay</b> (the circling arrows beside SPIN): opens a panel; pick 10, 25, 50 or 100 spins at the price shown to start. The button counts the spins left. Autoplay stops when Wax Flight starts, when the balance cannot pay the next spin, or when you press SPIN or the autoplay button. Win screens close on their own while it runs.</li>'}
+      <li><b>Speed</b> (the bolt beside SPIN): normal, turbo (one bolt) and super turbo (two bolts). Tap SPIN or the board during a round to skip to its end.</li>
       ${X.STATIC ? '<li>This page is play money only, on a local sample of the math. No real money.</li>' : ''}
     </ul>
-    <div class="hb-foot"><button class="hb-back" type="button"><img src="assets/ui/t-back.png" alt="BACK"></button></div>
+    ${X.rulesExtra(X.G.noBuy && !X.REPLAY ? { ...d, prices: { BASE: d.prices.BASE } } : d, money, X.STATE.levels, X.REPLAY)}
+    <div class="hb-foot"><button class="hb-back" type="button">Back</button></div>
   </div></div>
-  <button class="hb-close" type="button" aria-label="Close"><img src="assets/ui/t-back.png" alt="BACK"></button>`;
-  document.body.appendChild(el); ROOT = el;
+  <button class="hb-close" type="button" aria-label="Close">Back</button>`;
+  mountPanel(el); ROOT = el; X.socialize(el);   // Stake.US: Engine's restricted words swapped
+  el.querySelector('.hb-word').append(inscription('Win up to'));
+  carveTitles(el, 'h2, h3, .hb-name, .hb-back, .hb-close');
   el.querySelectorAll('.hb-back, .hb-close').forEach(b => b.addEventListener('click', closeRules));
   el.addEventListener('keydown', e => { if (e.key === 'Escape') closeRules(); });
   el.querySelector('.hb-scroll').focus({ preventScroll: true });
+  placeBack(); window.addEventListener('resize', placeBackSoon);
   X.T('rulesOpen');
 }
 
@@ -136,14 +175,32 @@ function injectCss() {
 #hb-rules .hb-modes th { font: 700 13px/1.2 HubrisTitle; color: #b08a3e; text-align: left; padding: 6px; border-bottom: 1px solid #5a4224; }
 #hb-rules .hb-modes td { padding: 8px 6px; border-bottom: 1px solid #2a211a; vertical-align: top; } #hb-rules .hb-modes td span { font-size: 15px; color: #bfae8c; }
 #hb-rules .hb-modes td:not(:first-child) { white-space: nowrap; text-align: right; color: #f0dca8; }
-#hb-rules button { -webkit-appearance: none; appearance: none; background: #1d1712; border: 2px solid #b08a3e; border-radius: 12px; cursor: pointer; padding: 8px 18px; }
+#hb-rules button { appearance: none; background: none; position:relative; isolation:isolate; border:0; cursor:pointer; padding:8px 18px; font-size:16px; }
+#hb-rules button:before { content:''; position:absolute; inset:0; z-index:-1; border-image:url(assets/ui/slab-blank.webp) 24% fill / 13px stretch; filter:brightness(.48) saturate(.6); }
 #hb-rules button:focus { outline: none; } #hb-rules button:focus-visible { box-shadow: 0 0 0 3px #e2c27a66; }
-#hb-rules button img { height: 26px; width: auto; display: block; }
-#hb-rules .hb-close { position: absolute; top: 12px; right: 18px; background: #14100df2; }
+#hb-rules .hb-close { position: absolute; }
+#hb-rules details.hb-full { margin: 10px 0; overflow-x: auto; } #hb-rules details.hb-full summary { cursor: pointer; color: #e2c27a; font: 700 15px/1.3 HubrisTitle; }
+#hb-rules details.hb-full td, #hb-rules details.hb-full th { font-size: 14px; padding: 4px 5px; }
 #hb-rules .hb-foot { text-align: center; margin-top: 28px; }
 @media (max-width: 520px) { #hb-rules { font-size: 16px; } #hb-rules .hb-page { padding: 64px 14px 32px; border: 0; } #hb-rules h2 { font-size: 19px; }
   #hb-rules .hb-word { height: 24px; } #hb-rules .hb-dig, #hb-rules .hb-dig img { height: 34px; } #hb-rules .hb-close { top: 10px; right: 10px; }
   #hb-rules .hb-pay { grid-template-columns: 1fr 1fr; } #hb-rules .hb-sym img { width: 48px; height: 48px; } #hb-rules .hb-sym td { font-size: 14px; } }
+#hb-rules .hb-cut { height: 1.2em; max-width: 100%; object-fit: contain; object-position: left; }
+#hb-rules .hb-word .hb-cut { height: 100%; }
+#hb-rules .hb-scroll { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); touch-action: pan-y; }
+#hb-rules .hb-close { top: calc(10px + env(safe-area-inset-top)); right: calc(25px + env(safe-area-inset-right)); }
+#hb-rules button, #hb-rules details.hb-full summary { min-height: 44px; }
+#hb-rules .hb-page { background: #14100df5; border: none; }
+#hb-rules .hb-sym { min-width: 0; gap: 6px; }
+#hb-rules details.hb-full { touch-action: pan-x pan-y; }
+@media (max-width: 520px) {
+  #hb-rules .hb-sym { padding: 8px 5px; }
+  #hb-rules .hb-sym td { padding-right: 4px; }
+  #hb-rules .hb-pay { grid-template-columns: repeat(auto-fit,minmax(153px,1fr)); }
+  #hb-rules .hb-modes td { padding: 7px 3px; font-size: 14px; }
+  #hb-rules .hb-modes td span { font-size: 14px; }
+  #hb-rules .hb-modes td:not(:first-child) { overflow-wrap:anywhere; white-space:normal; }
+}
 `;
   document.head.appendChild(s);
 }

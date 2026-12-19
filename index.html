@@ -5,19 +5,39 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>HUBRIS</title>
 <style>
+  :root {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+  }
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0d0b0a; touch-action: none; -webkit-user-select: none; user-select: none; }
   @font-face { font-family: HubrisTitle; src: url(assets/fonts/Cinzel-700.woff2) format('woff2'); font-weight: 700; font-display: block; }
   @font-face { font-family: HubrisBody; src: url(assets/fonts/CormorantGaramond-700.woff2) format('woff2'); font-weight: 700; font-display: block; }
   canvas { display: block; }
-  #boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
-  #boot i { width: 38vmin; height: 3px; background: #2a211a; position: relative; overflow: hidden; }
-  #boot b { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #d9a441; transition: width .2s; }
-  #boot { flex-direction: column; gap: 14px; }
-  #boot em { font: 11px Georgia, serif; letter-spacing: 2px; color: #6b5636; font-style: normal; }
+  /* Loader: the HUBRIS logo and the studio name over the dimmed base sky, a gold carved line for progress. */
+  #boot { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: min(2.4vh, 18px);
+    background: #0d0b0a url(assets/ui/bg-land@0.72x.jpg) center / cover; transition: opacity 320ms ease-out; will-change: opacity; opacity: .995; }
+  /* .995, not 1: an opaque loader layer would let the compositor skip raster of the splash under it, and the splash entrance would stall on its first frame */
+  #boot:before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 42%, #0d0b0a8c 0%, #0d0b0ad0 62%, #0d0b0af2 100%); }
+  #boot > * { position: relative; }
+  #boot.out { opacity: 0; pointer-events: none; }
+  #boot img { width: min(64vw, 62vh, 520px); height: auto; aspect-ratio: 550 / 243; animation: boot-in 700ms cubic-bezier(.2,.9,.3,1) both; filter: drop-shadow(0 8px 14px #000c); }
+  #boot i { width: min(44vw, 40vh, 340px); height: 7px; position: relative; border-radius: 4px; background: linear-gradient(#0b0705, #2a1c12); box-shadow: inset 0 1px 2px #000, 0 1px 0 #6b4c2a88, 0 -1px 0 #00000088; animation: boot-in 700ms 120ms ease-out both; }
+  #boot i:before, #boot i:after { content: ''; position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -5px; transform: rotate(45deg); background: linear-gradient(135deg, #fff0bd, #d9a441 45%, #6b3d16); box-shadow: 0 0 0 1px #1c0d06; }
+  #boot i:before { left: -12px; } #boot i:after { right: -12px; }
+  #boot b { position: absolute; left: 1px; top: 1px; bottom: 1px; width: 0; max-width: calc(100% - 2px); border-radius: 3px; background: linear-gradient(#fff2bd 0, #f8cf75 30%, #d9a441 60%, #894320 100%); box-shadow: 0 0 6px #d9a44166; transition: width .2s; }
+  #boot em { font: 700 min(2.1vh, 15px)/1 HubrisTitle, serif; letter-spacing: .32em; color: #b8955a; font-style: normal; text-transform: uppercase; text-shadow: 0 1px 2px #000; animation: boot-in 700ms 240ms ease-out both; }
+  #boot img.studio { width: min(26vw, 20vh, 150px); aspect-ratio: 512 / 181; opacity: .82; filter: drop-shadow(0 2px 4px #000c); animation: boot-fade 600ms 240ms ease-out both; }   /* the real Hooligans logo, a static fade (Oz 12-18) */
+  #boot em.note { font: 700 11px/1 HubrisBody, serif; letter-spacing: 2px; color: #8a7350; }
+  @keyframes boot-fade { from { opacity: 0; } }
+  @keyframes boot-in { from { opacity: 0; transform: translateY(-10px) scale(.97); } }
+  @media (max-aspect-ratio: 11/10) { #boot { background-image: url(assets/ui/bg-port@0.72x.jpg); } #boot img { width: min(78vw, 40vh, 420px); } }
+  @media (prefers-reduced-motion: reduce) { #boot * { animation: none !important; } }
 </style>
 </head>
 <body>
-<div id="boot"><i><b id="bootbar"></b></i><em>PLAY MONEY. LOCAL SAMPLE.</em></div>
+<div id="boot"><img src="assets/ui/logo-clean@0.5x.webp" alt="HUBRIS"><i><b id="bootbar"></b></i><img class="studio" src="assets/ui/hooligans-stacked-white.webp" alt="Hooligans Studios"><em class="note">PLAY MONEY. LOCAL SAMPLE.</em></div>
 <script>window.HUBRIS_STATIC = 1;</script>
 <script type="module" src="js/game.js"></script>
 </body>

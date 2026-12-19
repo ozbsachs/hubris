@@ -1,0 +1,12 @@
+daedalus.png
+size: 1024,502
+filter: Linear,Linear
+pma: false
+body
+  bounds: 1,1,231,500
+wing_l
+  bounds: 234,1,166,437
+wing_r
+  bounds: 402,1,145,423
+arm
+  bounds: 549,1,138,167

@@ -42,10 +42,11 @@ const now = () => Math.round(performance.now());
 function note(name, arg) { A.log.push({ t: now(), cue: name, arg: arg === undefined ? null : arg }); if (A.log.length > 800) A.log.shift(); }
 
 // ---------- setup ----------
-export function initAudio({ T, G, base = 'assets/audio/' } = {}) {
+export function initAudio({ T, G, base = 'assets/audio/', after = null } = {}) {
   A.T = T; A.G = G; if (G) G.sound = A.soundOn;
-  // manifest.json (tools/sfx/build_audio.py): which files exist and each loop's length, so nothing 404s in the console
-  fetch(base + 'manifest.json').then(r => r.ok ? r.json() : {}).catch(() => ({}))
+  // manifest.json (tools/sfx/build_audio.py): which files exist and each loop's length, so nothing 404s in the console.
+  // after: the files load once the game is ready (game.js), not in the first screen's bytes; the synth covers any cue before that
+  Promise.resolve(after).then(() => fetch(base + 'manifest.json')).then(r => r.ok ? r.json() : {}).catch(() => ({}))
     .then(j => {
       Object.assign(LOOPS, (j && j.loops) || {}); const have = new Set((j && j.files) || []);
       // base music first, short sounds next, the bonus music last
@@ -117,7 +118,7 @@ function play(n, { rate = 1, vol = 1, at = 0, vary = false, from = 0, dur } = {}
   const r = RANK[n] || 0;
   if (r && !at) {
     for (const l of A.live) if ((RANK[l.n] || 0) > r && l.n !== n) return true;
-    for (const l of [...A.live]) if (RANK[l.n] && RANK[l.n] <= r && l.n !== n) cut(l);
+    for (const l of A.live) if (RANK[l.n] && RANK[l.n] <= r && l.n !== n) cut(l);
   }
   if (vary) { rate *= 1 + (Math.random() - 0.5) * 0.07; vol *= 0.85 + Math.random() * 0.15; }
   const c = A.ctx, s = c.createBufferSource(), g = c.createGain();
@@ -127,7 +128,7 @@ function play(n, { rate = 1, vol = 1, at = 0, vary = false, from = 0, dur } = {}
   return l;
 }
 function cut(l, s = 0.07) { try { const t = A.ctx.currentTime; l.g.gain.cancelScheduledValues(t); l.g.gain.setValueAtTime(l.g.gain.value, t); l.g.gain.linearRampToValueAtTime(0, t + s); l.s.stop(t + s + 0.01); } catch (e) {} A.live.delete(l); }
-function cutAll(names, s) { for (const l of [...A.live]) if (names.includes(l.n)) cut(l, s); }
+function cutAll(names, s) { for (const l of A.live) if (names.includes(l.n)) cut(l, s); }
 // a held loop on the effects bus (spin bed, heartbeat); returns stop
 function bed(n, vol, synth) {
   if (!A.ctx || A.ctx.state !== 'running') return () => {};
@@ -244,7 +245,36 @@ A.reelStop = reelStop;
 
 // ---------- cues ----------
 let spinStop = null, scatN = 0, lastDrop = -1e9;
-const voice = (n, o) => play(n, Object.assign({ vol: 1 }, o));
+// Icarus has one throat: one voice line at a time, a higher line cuts a lower one, a lower one never starts over a higher one.
+// Per spin he screams once and gasps once, so a spin where six of him hit the sea is one scream, not six on top of each other.
+const VPRI = { vGasp: 1, vScream: 2, vSurvive: 3, vCheer: 3 };
+let voiceLive = null, spinVoices = {};
+function voice(n, o = {}) {
+  if ((n === 'vScream' || n === 'vGasp') && spinVoices[n]) return true;
+  const p = VPRI[n] || 1;
+  if (voiceLive && A.live.has(voiceLive)) {
+    if ((VPRI[voiceLive.n] || 1) >= p) return true;
+    cut(voiceLive, 0.12);
+  }
+  const l = play(n, Object.assign({ vol: 1 }, o));
+  if (l && l !== true) { voiceLive = l; spinVoices[n] = 1; }
+  return l;
+}
+// effects that fire once per Icarus (takeoff, burn, sea pull, flood): when several go in the same moment they stagger
+// (at least GAP apart), each one a little quieter and lower, and never more than two of the same sound ring at once.
+const GAP = { takeoff: 0.14, sunBurn: 0.12, sunLand: 0.1, seaPull: 0.18, seaFlood: 0.16 };
+const rep = {};
+const KEEP = new Set(['bonusDrop', 'card', 'motif', 'logo', 'retrigger', 'buy']);   // moments that belong to the round, not to the last spin
+function fx(n, o = {}) {
+  if (!ok()) return true;
+  const t = A.ctx.currentTime, r = rep[n] || (rep[n] = { next: 0, k: 0, last: -9 });
+  if (t - r.last > 1.2) r.k = 0;   // a fresh moment
+  let ring = 0; for (const l of A.live) if (l.n === n) ring++;
+  if (ring >= 2 && r.k >= 2) return true;
+  const at = Math.max(0, r.next - t) + (o.at || 0);
+  const k = r.k; r.k++; r.last = t; r.next = t + at + (GAP[n] || 0.12);
+  return play(n, Object.assign({}, o, { at, vary: true, vol: (o.vol || 1) * Math.pow(0.72, k), rate: (o.rate || 1) * (1 - Math.min(k, 4) * 0.035) }));
+}
 let lastTick = 0;
 export function cue(name, arg) {
   if (name === 'tick') { const t = performance.now(); if (t - lastTick < 65) return; lastTick = t; }   // a count-up ticks, it does not buzz
@@ -252,7 +282,8 @@ export function cue(name, arg) {
   switch (name) {
     case 'logo': if (play('logo') || play('motif')) duck(3, 0.3); else SYN.logo(); return;
     case 'click': play('click', { vary: true }) || SYN.click(); return;
-    case 'spinStart': scatN = 0; play('spin', { vary: true }) || SYN.spin(); if (spinStop) spinStop(); spinStop = bed('spinBed', 0.7, SYN.spinBed); return;
+    // a new spin silences the last one: no tail of the old spin under the new
+    case 'spinStart': for (const l of A.live) if (!KEEP.has(l.n)) cut(l, 0.05); tease('stop'); heartbeat(false); voiceLive = null; for (const k in rep) delete rep[k]; scatN = 0; spinVoices = {}; play('spin', { vary: true }) || SYN.spin(); if (spinStop) spinStop(); spinStop = bed('spinBed', 0.7, SYN.spinBed); return;
     case 'reelStop': {   // arg: { reel, scatter, last }
       const a = arg || {}, heavy = a.last || teaseOn;
       play('reelStop', heavy ? { rate: 0.82, vol: 1.2 } : { vary: true }) || SYN.reelStop(heavy);
@@ -261,11 +292,11 @@ export function cue(name, arg) {
     }
     case 'land': if (spinStop) { spinStop(0.12); spinStop = null; } tease('stop'); heartbeat(false); return;
     case 'skip': if (spinStop) { spinStop(0.05); spinStop = null; } cutAll(['spin', 'climb', 'slowmo'], 0.05); return;
-    case 'takeoff': play('takeoff', { vary: true, rate: turbo() ? 1.25 : 1 }) || SYN.takeoff(); voice('vGasp', { at: 0.05, vol: 0.85 }); return;
-    case 'sunBurn': play('sunBurn', { vary: true }) || SYN.sunBurn(); return;
-    case 'sunLand': play('sunLand', { vary: true }) || SYN.sunLand(); return;
-    case 'seaPull': play('seaPull', { vary: true }) || SYN.seaPull(); voice('vScream', { vol: 0.8 }); return;
-    case 'seaFlood': play('seaFlood', { vary: true }) || SYN.seaFlood(); return;
+    case 'takeoff': fx('takeoff', { rate: turbo() ? 1.25 : 1 }) || SYN.takeoff(); voice('vGasp', { at: 0.05, vol: 0.85 }); return;
+    case 'sunBurn': fx('sunBurn') || SYN.sunBurn(); return;
+    case 'sunLand': fx('sunLand') || SYN.sunLand(); return;
+    case 'seaPull': fx('seaPull') || SYN.seaPull(); voice('vScream', { vol: 0.8 }); return;
+    case 'seaFlood': fx('seaFlood') || SYN.seaFlood(); return;
     case 'slowmo': play('slowmo') || SYN.slowmo(); duck(2.5, 0.2); return;
     case 'survive': cutAll(['slowmo'], 0.1); play('survive') || SYN.survive(); voice('vSurvive', { at: 0.12 }); return;
     case 'six': play('survive', { rate: 0.9 }) || SYN.survive(); voice('vSurvive', { at: 0.12 }); return;
@@ -285,6 +316,13 @@ export function cue(name, arg) {
       play('winSmall', { rate: x >= 5 ? 1 : x >= 1 ? 0.94 : 0.89, vol: Math.min(1, 0.55 + x / 10) }) || SYN.winSmall(); return;
     }
     case 'winWay': play('winLine', { vary: true, vol: 0.7 }) || SYN.winLine(); return;
+    // tumble moments: a soft thud as new symbols drop in, the multiplier lands on a cluster, a fire scar is laid
+    case 'tumble': play('reelStop', { rate: 1.22, vol: 0.55, vary: true }) || SYN.reelStop(false); return;
+    case 'multApply': play('chain', { vary: true, vol: 0.8 }) || SYN.chain(); return;
+    // the Sun burn-out, two parts: a rising sizzle on the charge, then a crack and a boom on the shatter (a new spin cuts both)
+    case 'sunSpent': if (!play('riser', { rate: 2.6, vol: 0.55, from: 1.6, dur: 0.45 })) SYN.riser(); play('sunBurn', { rate: 1.5, vol: 0.5, dur: 0.5 }); return;
+    case 'sunShatter': fx('chain', { rate: 1.15, vol: 0.9 }) || SYN.chain(); fx('sunLand', { rate: 0.8, vol: 0.9, at: 0.03 }) || SYN.sunLand(); return;
+    case 'scar': fx('sunLand', { rate: 1.35, vol: 0.55 }) || SYN.sunLand(); return;
     case 'tier': {   // arg: BIG / MEGA / EPIC / MAX: each its own stinger, each a step up on the motif
       const n = { BIG: 'tierBig', MEGA: 'tierMega', EPIC: 'tierEpic', MAX: 'tierMax' }[arg] || 'tierBig';
       if (play(n)) duck({ tierBig: 2.4, tierMega: 3.2, tierEpic: 4, tierMax: 5 }[n], 0.1); else SYN.tier({ tierBig: 1, tierMega: 1.12, tierEpic: 1.26, tierMax: 1.5 }[n]);
@@ -301,7 +339,7 @@ export function cue(name, arg) {
     case 'chain': play('chain', { vary: true }) || SYN.chain(); return;
     case 'lastFlight': musicTo('silence'); play('climb') || SYN.climb(); return;
     case 'lastFlightSurvive': cutAll(['climb'], 0.08); play('survive') || SYN.survive(); voice('vCheer', { at: 0.1 }); play('motif', { at: 0.5, rate: 2 }); duck(4, 0.1); return;
-    case 'theFall': cutAll(['climb'], 0.1); play('fall') || SYN.fall(); voice('vScream', { vol: 0.9 }); play('splash', { at: 1.0 }) || SYN.splash(); return;
+    case 'theFall': cutAll(['climb'], 0.1); play('fall') || SYN.fall(); spinVoices.vScream = 0; voice('vScream', { vol: 0.9 }); play('splash', { at: 1.0 }) || SYN.splash(); return;
     default: return;
   }
 }
@@ -329,6 +367,12 @@ export function onTrace(ev, d) {
     case 'roundEnd': if (A.musicWant !== 'musicBase') cue('bonusEnd'); return;
     case 'winAll': return cue('win', d);
     case 'winWay': return cue('winWay', d);
+    case 'cluster': return cue('winWay', d);
+    case 'tumble': return cue('tumble', d);
+    case 'multApply': return cue('multApply', d);
+    case 'sunSpent': return cue('sunSpent', d);
+    case 'sunShatter': return cue('sunShatter', d);
+    case 'scar': return cue('scar', d);
     case 'tierWord': return cue('tier', { 't-bigwin': 'BIG', 't-megawin': 'MEGA', 't-epicwin': 'EPIC', 't-maxwin': 'MAX' }[d]);
     case 'buy': return cue('buy', d);
     case 'wheelSpin': return cue('wheelSpin', d);

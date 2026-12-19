@@ -36,9 +36,18 @@ export async function init(base, onStep) {
 export const modeCount = () => Object.keys(modes).length;
 
 // books are in LUT order (line k = id k, ids from 1); chunk i holds ids chunks[i].first .. next first - 1
+// the chunk work runs in books-worker.js (off the main thread); without Workers it falls back to the main thread below
+let worker = null, wseq = 0; const wait = new Map();
+try {
+  worker = new Worker(new URL('./books-worker.js', import.meta.url));
+  worker.onmessage = e => { const w = wait.get(e.data.id); if (!w) return; wait.delete(e.data.id); if (e.data.error) w.no(new Error(e.data.error)); else w.ok(e.data.text); };
+  worker.onerror = () => { worker = null; for (const w of wait.values()) w.no(new Error('books worker failed')); wait.clear(); };
+} catch (e) { worker = null; }
+const fromWorker = (file, line) => new Promise((ok, no) => { const id = ++wseq; wait.set(id, { ok, no }); worker.postMessage({ id, url: new URL(BASE + file, location.href).href, line }); });
 async function book(M, id) {
   let i = M.chunks.length - 1; while (i > 0 && M.chunks[i].first > id) i--;
   const ch = M.chunks[i];
+  if (worker) { try { return JSON.parse(await fromWorker(ch.file, id - ch.first)); } catch (e) { console.warn('books worker, falling back', e); } }
   let lines = cache.get(ch.file);
   if (!lines) { lines = (await getText(ch.file)).split('\n'); cache.set(ch.file, lines); if (cache.size > 4) cache.delete(cache.keys().next().value); }
   return JSON.parse(lines[id - ch.first]);
