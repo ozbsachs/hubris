@@ -57,7 +57,7 @@ const parts = [
   ['arm', 1268, 1, 194, 337, 622, 16],
   ['body', 1, 1, 557, 551, 94, 159],
 ];
-const figure = parts.map(([name, sx, sy, w, h, x, y]) =>
+export const figure = parts.map(([name, sx, sy, w, h, x, y]) =>
   `<i class="hi-${name}" style="left:${x / 8.5}%;top:${y / 8.5}%;width:${w / 8.5}%;height:${h / 8.5}%;background-size:${204800 / w}% ${75500 / h}%;background-position:${sx * 100 / (2048 - w)}% ${sy * 100 / (755 - h)}%"></i>`
 ).join('');
 
@@ -73,17 +73,17 @@ export async function showIntro(X) {
   el.id = 'hb-intro'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'How to play HUBRIS');
   el.setAttribute('aria-modal', 'true');
   // Each card carries a long line and a short one; the popout sizes show the short one (80-fresh-review #3: the long text spilled out).
-  const card = (id, art, copy, brief) => `<article class="hi-${id}"><div class="hi-art" aria-hidden="true">${art}</div>
+  const card = (id, art, copy, brief) => `<article class="hi-${id}"><i class="card-sun" aria-hidden="true"></i><div class="hi-art" aria-hidden="true">${art}</div>
     <h2></h2><p><span class="hi-long">${copy}</span><span class="hi-short">${brief}</span></p></article>`;
   el.innerHTML = `<style>${css}</style>
     <header><span class="hi-logo"><img src="assets/ui/logo-clean@0.5x.webp" alt="HUBRIS"></span><div class="hi-cap"></div></header>
     <section>
     ${card('sun', '<img class="hi-disc" src="assets/fx/sundisc.webp" alt=""><span></span>', 'Suns multiply every cluster they join, then burn out.', 'Suns multiply, then burn out.')}
-    ${card('sea', `<div class="hi-icarus">${figure}</div><img class="hi-wave" src="assets/fx/crest.webp" alt=""><img class="hi-feather" src="assets/fx/feather.webp" alt="">`, 'After tumbles, Sun leaves a multiplier or Sea clears a column.', 'Sun multiplies or Sea clears.')}
-    ${card('wax', '<b></b><b></b><b></b>', 'Sun Discs start free spins. Suns climb on fire scars.', '3+ Sun Discs: free spins.')}
+    ${card('sea', `<div class="hi-icarus">${figure}</div><img class="hi-wave" src="assets/fx/crest.webp" alt=""><img class="hi-feather" src="assets/fx/feather.webp" alt="">`, 'All Icarus fly first. Sea washes away Sun wilds. Sun Discs stay.', 'Sun Discs survive Sea.')}
+    ${card('wax', '<b></b><b></b><b></b>', '3–4 start Wax. 5–6 start Super. 7 start Hidden. 8+ win 15,000x.', '3–7 start flights. 8+ win 15,000x.')}
     </section>
     <button type="button"></button>`;
-  ['Sun wilds', 'Icarus flies', 'Wax Flight'].forEach((name, i) => el.querySelectorAll('h2')[i].append(inscription(name)));
+  ['Sun wilds', 'Icarus flies', 'Sun Discs'].forEach((name, i) => el.querySelectorAll('h2')[i].append(inscription(name)));
   const button = el.querySelector('button');
   button.append(inscription(navigator.maxTouchPoints ? 'Tap to continue' : 'Click to continue', 96, 'ivory'));
   el.addEventListener('click', closeIntro);
@@ -102,8 +102,6 @@ export async function showIntro(X) {
   X.ruleBook.then(d => {
     if (root !== el) return;
     el.querySelector('.hi-cap').append(inscription('Win up to'), metalNumber(X, d.cap.toLocaleString('en-US') + 'x'));
-    el.querySelector('.hi-wax .hi-long').textContent = `3+ Sun Discs start ${d.bonus.spins} free spins. Suns climb on fire scars.`;
-    el.querySelector('.hi-wax .hi-short').textContent = `3+ Sun Discs: ${d.bonus.spins} free spins.`;
     const rung = el.querySelector('.hi-sun .hi-art span'), steps = d.ladder.map(n => metalNumber(X, 'x' + n));
     let i = 0;
     const advance = () => { rung.replaceChildren(steps[i]); i = (i + 1) % steps.length; };
@@ -156,8 +154,9 @@ const css = `
 #hb-intro { will-change: opacity; }   /* its own layer from the hidden first frame: the loader fade and the exit fade need no re-raster */
 #hb-intro.hi-out { animation: hi-leave 240ms ease-in both; }
 #hb-intro article:before, #hb-intro article:after { content: ''; position: absolute; }
-#hb-intro article:before { inset: calc(var(--rim)*.75) calc(var(--side)*.54) calc(var(--rim)*.54); background: var(--scene) center / cover; z-index: -2; box-shadow: inset 0 -4.7em 2.6em -1.2em #0c0708ef, inset 0 2em 2em -1em #12090e; }
-#hb-intro article:after { inset: 0; border-image: url(assets/bonus/banner.webp) 165 192 130 192 / var(--rim) var(--side) calc(var(--rim)*.8) stretch; z-index: -1; }
+#hb-intro article:before { inset: calc(var(--rim)*.56); background: var(--scene) center / cover; z-index: -2; box-shadow: inset 0 -4.7em 2.6em -1.2em #0c0708ef, inset 0 2em 2em -1em #12090e; }
+#hb-intro article:after { inset: 0; border-image:url(assets/frame/slim.webp) 132 / calc(var(--rim)*1.05) stretch; z-index: -1; }
+#hb-intro .card-sun { position:absolute; z-index:1; left:50%; top:0; width:calc(var(--rim)*2.1); aspect-ratio:986/963; transform:translate(-50%,-30%); background:url(assets/frame/sun.webp) center / contain no-repeat; filter:drop-shadow(0 3px 4px #0009); pointer-events:none; }
 #hb-intro .hi-sun { --scene: url(assets/bonus/bg-eclipse.jpg); }
 #hb-intro .hi-sea { --scene: url(assets/bonus/bg-father.jpg); top: 10%; }
 #hb-intro .hi-wax { --scene: url(assets/bonus/bg-wax.jpg); }
@@ -201,9 +200,9 @@ const css = `
   #hb-intro { --rim: min(7vw,3.4vh); --side: min(7.2vw,3.55vh); grid-template-rows: 16% 1fr max(44px,8.6%); background-image: url(assets/ui/bg-port@0.72x.jpg); font-size: clamp(14px,min(4.4vw,2.5vh),25px); }
   #hb-intro header .hi-logo { height: 74%; }
   #hb-intro .hi-cap { height: 26%; }
-  #hb-intro section { width: min(100%,66vh); grid-template: repeat(3,minmax(0,1fr)) / 100%; gap: .36vh; }
+  #hb-intro section { width: min(100%,66vh); grid-template: repeat(3,minmax(0,1fr)) / 100%; gap: .9vh; padding-top: 1.1vh; box-sizing: border-box; }
+  #hb-intro .card-sun { transform: translate(-50%,-16%); }
   #hb-intro .hi-sea { top: 0; }
-  #hb-intro article:after { border-image-repeat: stretch round; }
   #hb-intro h2, #hb-intro p { left: 42%; width: 50%; }
   #hb-intro h2 { top: 23%; height: 16%; }
   #hb-intro p { bottom: 19%; height: 40%; }

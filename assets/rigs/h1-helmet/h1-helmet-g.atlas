@@ -1,0 +1,12 @@
+h1-helmet-g.png
+size: 1024,256
+filter: Linear,Linear
+pma: false
+shell
+  bounds: 3,3,221,195
+lock
+  bounds: 230,3,77,130
+crest
+  bounds: 313,3,215,109
+temple
+  bounds: 534,3,120,105

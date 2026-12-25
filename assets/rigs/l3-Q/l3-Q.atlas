@@ -1,9 +1,9 @@
 l3-Q.png
-size: 512,131
+size: 512,471
 filter: Linear,Linear
 pma: false
 letter
-  bounds: 1,1,116,129
+  bounds: 2,133,328,336
 glint_06
   bounds: 119,1,47,63
 glint_05

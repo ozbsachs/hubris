@@ -5,8 +5,14 @@
 import { socialText } from './locale.js';
 const Q = new URLSearchParams(location.search);
 const host = (Q.get('rgs_url') || '').trim();
-const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(host);
-export const RGS_BASE = !host ? '' : /^https?:\/\//.test(host) ? host.replace(/\/+$/, '') : `${local || location.protocol === 'http:' ? 'http' : 'https'}://${host.replace(/\/+$/, '')}`;
+export const RGS_BASE = (() => {
+  try {
+    if (!host || /[?#@\\\s]/.test(host)) return '';
+    const url = new URL(/^[a-z]+:\/\//i.test(host) ? host : 'https://' + host);
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) return '';
+    return url.href.replace(/\/+$/, '');
+  } catch { return ''; }
+})();
 export const REPLAY = Q.get('replay') === 'true';
 export class ApiError extends Error { constructor(code, status, message) { super(code); this.code = code; this.status = status; this.detail = message; } }
 
@@ -43,18 +49,23 @@ export function fail(e) { const code = e && (e.code || e.message); showError(err
 
 // bet levels: the RGS list, kept to minBet..maxBet on the stepBet grid; the default level when it is on the list
 export function betLevels(c) {
-  c = c || {}; const API = 1e6;
-  const all = (c.betLevels && c.betLevels.length ? c.betLevels : [c.minBet || API]).map(Number);
-  const ok = all.filter(l => (!c.minBet || l >= c.minBet) && (!c.maxBet || l <= c.maxBet) && (!c.stepBet || l % c.stepBet === 0));
-  const levels = ok.length ? ok : all, def = levels.includes(+c.defaultBetLevel) ? +c.defaultBetLevel : levels[0];
+  const min = +c.minBet || 1, max = +c.maxBet || Number.MAX_SAFE_INTEGER, step = +c.stepBet || 1;
+  const levels = [...new Set((c.betLevels || []).map(Number))].filter(v=>Number.isSafeInteger(v) && v>0 && v>=0.01*1e6 && v<=500*1e6 && v>=min && v<=max && v%step===0).sort((a,b)=>a-b);
+  if (!levels.length) throw new ApiError('ERR_VAL', 0);
+  const def = levels.reduce((a,b)=>Math.abs(+c.defaultBetLevel-b)<Math.abs(+c.defaultBetLevel-a)?b:a);
   return { levels, def };
 }
-export const replayParams = () => ({ game: Q.get('game') || '', version: Q.get('version') || '', mode: (Q.get('mode') || 'BASE').toUpperCase(), event: Q.get('event') || '', amount: Math.round(+Q.get('amount') || 1e6) });
+export function replayParams() {
+  const x = +Q.get('amount'), mode=(Q.get('mode') || 'BASE').toUpperCase();
+  const game=Q.get('game'), version=Q.get('version'), event=Q.get('event');
+  if (!['BASE','ANTE','BUY','SUPER'].includes(mode) || [game, version, event].some(v=>!v||!/^[-a-z0-9_.]+$/i.test(v)||/^\.+$/.test(v))) throw new ApiError('ERR_VAL', 0);
+  return {game, version, event, mode, amount:Number.isSafeInteger(x)&&x>0?x:1e6};
+}
 
 // rules: RTP and max win per mode (from rules.json, which make-rules-data.js measures from the Engine lookup tables when they exist),
 // bet range from the RGS, the disclaimer (Stake's text, as Time's Up and AFTERHOURS shipped it)
 export function rulesExtra(d, money, levels, replay) {
-  const names = { BASE: 'Base game', BUY: 'Wax Flight', SUPER: 'Sun Flight', ANTE: 'Hubris Bet' }, modes = Object.keys(d.prices);
+  const names = { BASE: 'Base game', BUY: 'Wax Flight', SUPER: 'Super Sun Flight', ANTE: 'Hubris Bet' }, modes = Object.keys(d.prices);
   const rtp = m => (d.rtpByMode && d.rtpByMode[m] != null ? d.rtpByMode[m] : d.rtp), mx = m => (d.maxWinByMode && d.maxWinByMode[m] != null ? d.maxWinByMode[m] : d.cap);
   const rows = modes.map(m => `<tr><td><b>${names[m] || m}</b></td><td>${d.prices[m].toLocaleString('en-US')}x</td><td>${(+rtp(m)).toFixed(2)}%</td><td>${(+mx(m)).toLocaleString('en-US')}x</td></tr>`).join('');
   return `<h2>RTP and max win by mode</h2>

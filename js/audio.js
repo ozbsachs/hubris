@@ -1,6 +1,6 @@
 // HUBRIS sound. One module: music bus and effects bus, one Sound switch over both, a Music switch and two volumes.
 // Engine pattern from FRIES / Time's Up (30-audio.js): the music bus goes past the master so only its own controls move it,
-// MUSIC_GAIN 1.0 over SFX_GAIN 0.6 (Oz wants music above effects), unlock on the first tap (iPhone: a silent buffer in the tap),
+// effects sit above the music and the bed ducks under every win (Oz 12-19), unlock on the first tap (iPhone: a silent buffer in the tap),
 // decode from the Blob or ArrayBuffer (never fetch a blob: URL; Stake Engine's CSP blocks it), two decodes at a time, base music first.
 // Files: assets/audio/<cue>.ogg (or .mp3 where the browser has no Vorbis). Until a file is in, a small synth stands in, so the
 // game is never silent and never throws. Every cue is logged in audio.log (name, time) whether or not it is heard: the tests
@@ -9,7 +9,7 @@
 // The game calls: audio.cue(name, arg) at its moments (most come for free from the trace, see onTrace), audio.tease('start'|'stop'),
 // audio.heartbeat(on), audio.setSound(on), audio.setMusic(on), audio.setMusicVolume(pct), audio.setSfxVolume(pct).
 
-const MASTER_VOL = 0.6, SFX_GAIN = 0.6, MUSIC_GAIN = 1.0;
+const MASTER_VOL = 0.6, SFX_GAIN = 1.0, MUSIC_GAIN = 1.0;   // round 2 (Oz: wins must sit above the bed): effects 1.0 over music at 0.8 volume, the master compressor limits
 const KEY = { sound: 'hubris.sound', music: 'hubris.music', mvol: 'hubris.musicvol', svol: 'hubris.sfxvol' };
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -26,12 +26,17 @@ export const FILES = ['musicBase', 'musicBonus', 'musicEclipse',
   'takeoff', 'sunBurn', 'sunLand', 'seaPull', 'seaFlood', 'slowmo', 'survive', 'bonusDrop',
   'winSmall', 'winLine', 'tick', 'tierBig', 'tierMega', 'tierEpic', 'tierMax', 'countEnd',
   'buy', 'wheelTick', 'wheelLand', 'wheelSpin', 'guided', 'daedalus', 'chain', 'climb', 'fall', 'splash', 'card', 'retrigger',
-  'vGasp', 'vScream', 'vCheer', 'vSurvive'];
+  'vGasp', 'vScream', 'vCheer', 'vSurvive', 'packTier3', 'packTier4', 'packTier5', 'winLoop', 'smallWin', 'bellHit', 'cashRegister', 'coinShower', 'jackpotBell', 'crowdCheer', 'airHorn', 'champagnePop'];
+const MP3_ONLY = new Set(['packTier3', 'packTier4', 'packTier5', 'winLoop', 'smallWin', 'bellHit', 'cashRegister', 'coinShower', 'jackpotBell', 'crowdCheer', 'airHorn', 'champagnePop']);
+// bells and whistles (BELLS.md): every level in one place. Recorded files only; the Sound switch mutes all of them.
+// round 2 levels (computed from the files, nobody has heard them): each win sound sits 5 to 10 dB over the ducked bed; the master compressor is the limiter.
+const BELL_GAIN = { smallWin: 1.3, bellHit: 1.4, cashRegister: 1.5, coinShower: 0.8, jackpotBell: 1.0, crowdCheer: 1.8, airHorn: 2.0, champagnePop: 1.2 };
+const LADDER = [1.00, 1.12, 1.26, 1.33, 1.50, 1.68, 1.89, 2.00];   // the shared win pack (seller pass): mp3 files, one per tier step
 // one voice for big win sounds: a stinger never starts over a louder one, and cuts the ones at or under its rank
-const RANK = { tierMax: 5, tierEpic: 4, tierMega: 3, tierBig: 2, bonusDrop: 4, countEnd: 1, winSmall: 1, winLine: 1, logo: 3, motif: 3 };
+const RANK = { tierMax: 8, packTier5: 7, packTier4: 6, packTier3: 5, tierEpic: 4, tierMega: 3, tierBig: 2, bonusDrop: 4, countEnd: 1, winSmall: 1, winLine: 1, logo: 3, motif: 3 };
 
 const A = {
-  ctx: null, master: null, sfxBus: null, musicBus: null, noise: null,
+  ctx: null, master: null, sfxBus: null, musicBus: null, noise: null, lastEvt: -1e9,
   soundOn: store.get(KEY.sound) !== '0', musicOn: store.get(KEY.music) !== '0',
   musicVol: pct(store.get(KEY.mvol), 0.8), sfxVol: pct(store.get(KEY.svol), 1),
   src: {}, buf: {}, busy: {}, q: [], run: 0, live: new Set(), beds: {}, music: null, musicWant: 'musicBase',
@@ -51,7 +56,7 @@ export function initAudio({ T, G, base = 'assets/audio/', after = null } = {}) {
       Object.assign(LOOPS, (j && j.loops) || {}); const have = new Set((j && j.files) || []);
       // base music first, short sounds next, the bonus music last
       const order = ['musicBase', ...FILES.filter(n => !n.startsWith('music')), 'musicBonus', 'musicEclipse'].filter(n => have.has(n));
-      for (const n of order) fetch(base + n + '.' + EXT).then(r => r.ok ? r.arrayBuffer() : null).then(ab => { if (ab) { A.src[n] = ab; if (A.ctx) decode(n); } }).catch(() => {});
+      for (const n of order) fetch(base + n + '.' + (MP3_ONLY.has(n) ? 'mp3' : EXT)).then(r => r.ok ? r.arrayBuffer() : null).then(ab => { if (ab) { A.src[n] = ab; if (A.ctx) decode(n); } }).catch(() => {});
     });
   // unlock on the first tap or key. The logo sting plays then, unless that tap started a spin (the spin owns the moment).
   const unlock = () => {
@@ -59,10 +64,10 @@ export function initAudio({ T, G, base = 'assets/audio/', after = null } = {}) {
     start();
     if (!A.unlocked) { A.unlocked = true; setTimeout(() => { if (!(A.G && A.G.busy)) cue('logo'); }, 0); }
   };
-  window.addEventListener('keydown', e => { if (e.code === 'KeyM') setMusic(!A.musicOn); });   // M: music on/off (no settings menu yet)
+  window.addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) setMusic(!A.musicOn); });   // M: music on/off (no settings menu yet)
   window.addEventListener('pointerup', unlock, true); window.addEventListener('keydown', unlock, true); window.addEventListener('touchend', unlock, true);
   document.addEventListener('visibilitychange', () => { if (!A.ctx) return; if (document.hidden) A.ctx.suspend().catch(() => {}); else A.ctx.resume().then(musicSync).catch(() => {}); });
-  window.__hubrisAudio = A;
+
 }
 
 function start() {
@@ -76,7 +81,7 @@ function start() {
     A.musicBus = c.createGain(); A.musicBus.gain.value = musicLevel(); A.musicBus.connect(comp);   // past the master: only its own controls move it
     const len = c.sampleRate | 0, nb = A.noise = c.createBuffer(1, len, c.sampleRate), d = nb.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    const s = c.createBufferSource(); s.buffer = c.createBuffer(1, 1, c.sampleRate); s.connect(c.destination); s.start(0);
+    const s = c.createBufferSource(); s.buffer = c.createBuffer(1, 1, c.sampleRate); s.connect(A.sfxBus); s.start(0);
     if (c.state !== 'running') c.resume().then(musicSync).catch(() => {}); else musicSync();
     Object.keys(A.src).forEach(decode);
   } catch (e) { A.ctx = null; A.errors.push('ctx: ' + (e && e.message)); }
@@ -144,24 +149,61 @@ function bed(n, vol, synth) {
 // ---------- music: one loop at a time, crossfaded ----------
 function musicSync() {
   if (!A.ctx || A.ctx.state !== 'running') return;
-  let want = A.soundOn && A.musicOn ? A.musicWant : null;
+  let want = A.soundOn && A.musicOn && !A.winHold ? A.musicWant : null;
   if (want === 'silence') want = null;   // a held breath before a big moment (bonus trigger, Last Flight)
   if (want === 'musicEclipse' && !A.src.musicEclipse && !A.buf.musicEclipse) want = 'musicBonus';   // no Eclipse cut yet: the bonus loop
   const cur = A.music; if (cur && cur.n === want) return;
   if (want && !A.buf[want]) return;
   const c = A.ctx, e = c.currentTime;
-  if (cur) { cur.g.gain.cancelScheduledValues(e); cur.g.gain.setValueAtTime(cur.g.gain.value, e); cur.g.gain.linearRampToValueAtTime(0, e + 0.8); cur.s.stop(e + 0.85); A.music = null; }
+  if (cur) { cur.g.gain.cancelScheduledValues(e); cur.g.gain.setValueAtTime(cur.g.gain.value, e); const fo = A.winHold ? 0.3 : 0.8; cur.g.gain.linearRampToValueAtTime(0, e + fo); cur.s.stop(e + fo + 0.05); A.music = null; }
   if (!want) return;
   const b = A.buf[want], L = LOOPS[want] || (b.duration - 2 * LOOP_PAD), s = c.createBufferSource(), g = c.createGain();
   s.buffer = b; s.loop = true; s.loopStart = LOOP_PAD; s.loopEnd = LOOP_PAD + L;
-  g.gain.setValueAtTime(0, e); g.gain.linearRampToValueAtTime(1, e + (cur ? 0.8 : 1.5)); s.connect(g); g.connect(A.musicBus); s.start(e, LOOP_PAD);
+  g.gain.setValueAtTime(0, e); g.gain.linearRampToValueAtTime(1, e + (cur ? 0.8 : A.winBack ? 0.8 : 1.5)); s.connect(g); g.connect(A.musicBus); s.start(e, LOOP_PAD);
   A.music = { n: want, s, g };
 }
 function musicTo(n) { if (A.musicWant === n) return; A.musicWant = n; note('music', n); musicSync(); }
+// the shared win loop (seller pass, win-pack README): from tier 2 up the bed steps out in 300 ms and winLoop plays until the count lands,
+// then it fades out over 600 ms and the bed comes back over 800 ms. It rides the music bus, so the Sound and Music switches own it.
+let winLp = null;
+function winLoopOn() {
+  if (winLp || !ok() || !A.buf.winLoop || (A.G && A.G.turbo === 2)) return;   // super turbo: stinger and end hit only
+  const c = A.ctx, t = c.currentTime, s = c.createBufferSource(), g = c.createGain();
+  s.buffer = A.buf.winLoop; s.loop = true; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.9, t + 0.3); s.connect(g); g.connect(A.musicBus); s.start(t);
+  winLp = { s, g }; A.winHold = true; musicSync(); note('winLoop', 'start');
+}
+function winLoopOff(fade = 0.6) {
+  if (!winLp) return; const { s, g } = winLp, c = A.ctx; winLp = null;
+  if (c) { const t = c.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + fade); try { s.stop(t + fade + 0.05); } catch (e) {} }
+  A.winHold = false; A.winBack = true; musicSync(); A.winBack = false; note('winLoop', 'stop');
+}
+Object.assign(A, { winLoopOn, winLoopOff });
+// ---- bells and whistles: one file, one rate, one log line; loops hold one voice each; the music steps down 6 dB under the loud ones ----
+const bellLoops = {};
+function snd(n, rate = 1, vol = 1) { if (A.G?.skip) return true; note('snd', { f: n, rate: +rate.toFixed(2) }); return play(n, { rate, vol: vol * (BELL_GAIN[n] || 1) }); }
+function bellDuck(on) {
+  if (!A.musicBus || !A.ctx || A.winHold) return; const g = A.musicBus.gain, t = A.ctx.currentTime, L = musicLevel();
+  g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(on ? L * 0.5 : L, t + (on ? 0.15 : 0.4));
+}
+function bellLoop(n, on, vol = 1) {
+  if (on) {
+    if (bellLoops[n] || !ok() || !A.buf[n]) return; const c = A.ctx, s = c.createBufferSource(), g = c.createGain(), t = c.currentTime;
+    s.buffer = A.buf[n]; s.loop = true; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * (BELL_GAIN[n] || 1), t + 0.08); s.connect(g); g.connect(A.sfxBus); s.start(t);
+    bellLoops[n] = { s, g }; note('snd', { f: n, loop: 'start' }); bellDuck(true);
+  } else if (bellLoops[n]) {
+    const { s, g } = bellLoops[n]; delete bellLoops[n]; const t = A.ctx.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.15); try { s.stop(t + 0.2); } catch (e) {}
+    note('snd', { f: n, loop: 'stop' }); if (!Object.keys(bellLoops).length) bellDuck(false);
+  }
+}
+let chainN = 0, evtN = 0;
+Object.assign(A, { winDuck: (sec, lo = 0.5) => duck(sec, lo, 0.15, 0.4), snd, bellLoop, ladder: i => LADDER[Math.max(0, Math.min(LADDER.length - 1, i))], resetChain() { chainN = 0; }, resetEvents() { evtN = 0; },
+  chainBell(v = 1) { if (A.G && A.G.freeSpin) { A.lastEvt = performance.now(); snd('bellHit', LADDER[Math.min(LADDER.length - 1, evtN++)], v); return; }   // in a bonus the step bell joins the event ladder: the pitch only climbs within a spin
+    snd('bellHit', LADDER[Math.min(LADDER.length - 1, chainN)], v); chainN++; },
+  eventBell(name) { const now = performance.now(); if (now - A.lastEvt < 140 || (A.G && A.G.turbo === 2 && name !== 'retrigger')) return false; A.lastEvt = now; snd('bellHit', LADDER[Math.min(LADDER.length - 1, evtN++)]); return true; } });
 // a big moment pushes the music down so the stinger owns the room
-function duck(sec, lo = 0.15) {
+function duck(sec, lo = 0.15, rin = 0.08, rout = 0.9) {
   if (!A.musicBus || !A.ctx) return; const t = A.ctx.currentTime, g = A.musicBus.gain, L = musicLevel();
-  g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(L * lo, t + 0.08); g.setValueAtTime(L * lo, t + sec); g.linearRampToValueAtTime(L, t + sec + 0.9);
+  g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(L * lo, t + rin); g.setValueAtTime(L * lo, t + sec); g.linearRampToValueAtTime(L, t + sec + rout);
 }
 
 // ---------- synth stand-ins (only while a file is missing) ----------
@@ -235,6 +277,7 @@ Object.assign(A, { tease, heartbeat });
 // decide the tension: 2 landed with reels still to come = the riser; 2 landed with only the last reel to come = the heartbeat too.
 const SC = 10;
 export function reelStop(r, grid) {
+  if (A.G?.skip) return;
   let n = 0; for (let i = 0; i <= r; i++) if (grid[i] && grid[i].includes(SC)) n++;
   const scatter = !!(grid[r] && grid[r].includes(SC));
   cue('reelStop', { reel: r, scatter, last: r === grid.length - 1 });
@@ -276,14 +319,17 @@ function fx(n, o = {}) {
   return play(n, Object.assign({}, o, { at, vary: true, vol: (o.vol || 1) * Math.pow(0.72, k), rate: (o.rate || 1) * (1 - Math.min(k, 4) * 0.035) }));
 }
 let lastTick = 0;
+const BONUS_EVT = new Set(['retrigger', 'scar', 'multApply', 'sunLand', 'seaFlood', 'sunShatter']);
 export function cue(name, arg) {
+  if (A.G?.skip && !['skip','trigger','retrigger','bonusEnter','bonusExit','bonusEnd','countEnd'].includes(name)) return;
   if (name === 'tick') { const t = performance.now(); if (t - lastTick < 65) return; lastTick = t; }   // a count-up ticks, it does not buzz
   note(name, arg);
+  if (A.G && A.G.freeSpin && BONUS_EVT.has(name)) A.eventBell(name);   // BELLS.md s5: every event inside a bonus climbs one pitch step
   switch (name) {
     case 'logo': if (play('logo') || play('motif')) duck(3, 0.3); else SYN.logo(); return;
     case 'click': play('click', { vary: true }) || SYN.click(); return;
     // a new spin silences the last one: no tail of the old spin under the new
-    case 'spinStart': for (const l of A.live) if (!KEEP.has(l.n)) cut(l, 0.05); tease('stop'); heartbeat(false); voiceLive = null; for (const k in rep) delete rep[k]; scatN = 0; spinVoices = {}; play('spin', { vary: true }) || SYN.spin(); if (spinStop) spinStop(); spinStop = bed('spinBed', 0.7, SYN.spinBed); return;
+    case 'spinStart': winLoopOff(0.15); chainN = 0; evtN = 0; bellLoop('coinShower', false); bellLoop('jackpotBell', false); for (const l of A.live) if (!KEEP.has(l.n)) cut(l, 0.05); tease('stop'); heartbeat(false); voiceLive = null; for (const k in rep) delete rep[k]; scatN = 0; spinVoices = {}; play('spin', { vary: true }) || SYN.spin(); if (spinStop) spinStop(); spinStop = bed('spinBed', 0.7, SYN.spinBed); return;
     case 'reelStop': {   // arg: { reel, scatter, last }
       const a = arg || {}, heavy = a.last || teaseOn;
       play('reelStop', heavy ? { rate: 0.82, vol: 1.2 } : { vary: true }) || SYN.reelStop(heavy);
@@ -291,7 +337,7 @@ export function cue(name, arg) {
       return;
     }
     case 'land': if (spinStop) { spinStop(0.12); spinStop = null; } tease('stop'); heartbeat(false); return;
-    case 'skip': if (spinStop) { spinStop(0.05); spinStop = null; } cutAll(['spin', 'climb', 'slowmo'], 0.05); return;
+    case 'skip': winLoopOff(0.04); tease('stop'); heartbeat(false); bellLoop('coinShower', false); bellLoop('jackpotBell', false); for (const l of A.live) if (!KEEP.has(l.n)) cut(l, 0.04); if (spinStop) { spinStop(0.05); spinStop = null; } cutAll(['spin', 'climb', 'slowmo'], 0.05); return;
     case 'takeoff': fx('takeoff', { rate: turbo() ? 1.25 : 1 }) || SYN.takeoff(); voice('vGasp', { at: 0.05, vol: 0.85 }); return;
     case 'sunBurn': fx('sunBurn') || SYN.sunBurn(); return;
     case 'sunLand': fx('sunLand') || SYN.sunLand(); return;
@@ -324,12 +370,13 @@ export function cue(name, arg) {
     case 'sunShatter': fx('chain', { rate: 1.15, vol: 0.9 }) || SYN.chain(); fx('sunLand', { rate: 0.8, vol: 0.9, at: 0.03 }) || SYN.sunLand(); return;
     case 'scar': fx('sunLand', { rate: 1.35, vol: 0.55 }) || SYN.sunLand(); return;
     case 'tier': {   // arg: BIG / MEGA / EPIC / MAX: each its own stinger, each a step up on the motif
-      const n = { BIG: 'tierBig', MEGA: 'tierMega', EPIC: 'tierEpic', MAX: 'tierMax' }[arg] || 'tierBig';
-      if (play(n)) duck({ tierBig: 2.4, tierMega: 3.2, tierEpic: 4, tierMax: 5 }[n], 0.1); else SYN.tier({ tierBig: 1, tierMega: 1.12, tierEpic: 1.26, tierMax: 1.5 }[n]);
+      const n = { BIG: 'tierBig', MEGA: 'tierMega', EPIC: 'tierEpic', MAGMA: 'packTier3', ENIGMA: 'packTier4', MAX: 'tierMax' }[arg] || 'tierBig';
+      if (arg !== 'BIG') winLoopOn();   // tier 2 and up: the win loop replaces the bed until the count lands
+      if (play(n)) { if (!winLp) duck({ tierBig: 2.4, tierMega: 3.2, tierEpic: 4, tierMax: 5 }[n] || 4, 0.1); } else SYN.tier({ tierBig: 1, tierMega: 1.12, tierEpic: 1.26, packTier3: 1.32, packTier4: 1.4, packTier5: 1.46, tierMax: 1.5 }[n]);
       return;
     }
     case 'tick': play('tick', { rate: 1 + Math.min(0.6, (+arg || 0) * 0.6), vol: 0.5 }) || SYN.tick(); return;
-    case 'countEnd': play('countEnd') || SYN.countEnd(); return;
+    case 'countEnd': winLoopOff(); play('countEnd') || SYN.countEnd(); return;
     case 'buy': play('buy') || SYN.buy(); return;
     case 'wheelSpin': play('wheelSpin') || SYN.wheelSpin(); return;
     case 'wheelTick': play('wheelTick', { vary: true, vol: 0.6 }) || SYN.wheelTick(); return;
@@ -373,7 +420,7 @@ export function onTrace(ev, d) {
     case 'sunSpent': return cue('sunSpent', d);
     case 'sunShatter': return cue('sunShatter', d);
     case 'scar': return cue('scar', d);
-    case 'tierWord': return cue('tier', { 't-bigwin': 'BIG', 't-megawin': 'MEGA', 't-epicwin': 'EPIC', 't-maxwin': 'MAX' }[d]);
+    case 'tierWord': return cue('tier', { 't-bigwin': 'BIG', 't-megawin': 'MEGA', 't-epicwin': 'EPIC', 't-magma': 'MAGMA', 't-enigma': 'ENIGMA', 't-maxwin': 'MAX' }[d]);
     case 'buy': return cue('buy', d);
     case 'wheelSpin': return cue('wheelSpin', d);
     case 'wheelLand': return cue('wheelLand', d);

@@ -1,36 +1,10 @@
 h4-amphora.png
-size: 512,152
+size: 512,512
 filter: Linear,Linear
 pma: false
-amphora-base
-  bounds: 1,1,104,147
+vessel
+  bounds: 3,3,169,251
 figwing
-  bounds: 107,1,104,147
-shimmer_06
-  bounds: 213,1,40,29
-shimmer_05
-  bounds: 255,1,39,28
-shimmer_07
-  bounds: 296,1,40,28
-shimmer_04
-  bounds: 338,1,27,26
-shimmer_09
-  bounds: 367,1,35,24
-shimmer_08
-  bounds: 404,1,39,23
-shimmer_10
-  bounds: 445,1,24,12
-shimmer_03
-  bounds: 471,1,6,9
-shimmer_11
-  bounds: 479,1,14,7
-shimmer_12
-  bounds: 495,1,5,5
-shimmer_02
-  bounds: 502,1,3,3
-shimmer_00
-  bounds: 507,1,1,1
-shimmer_01
-  bounds: 510,1,1,1
-shimmer_13
-  bounds: 1,150,2,1
+  bounds: 178,3,69,68
+glaze
+  bounds: 253,3,31,26

@@ -1,9 +1,9 @@
 l4-J.png
-size: 512,131
+size: 512,464
 filter: Linear,Linear
 pma: false
 letter
-  bounds: 1,1,88,129
+  bounds: 2,133,265,329
 glint_06
   bounds: 91,1,22,50
 glint_07

@@ -2,7 +2,7 @@
 //  - the circling-arrows Carved Slab button beside SPIN opens a panel; picking 10, 25, 50 or 100 spins (with the price of one
 //    spin shown) is the confirmation step, nothing starts on one tap;
 //  - BASE spins only, at the current bet; bet, Bonus Buy and the menus are locked while it runs;
-//  - it stops when Wax Flight starts, when the balance cannot pay the next spin, when a round is refused, or when SPIN (or the
+//  - it stops when a flight starts, when the balance cannot pay the next spin, when a round is refused, or when SPIN (or the
 //    autoplay button) is pressed; SPIN then also skips the spin on screen. The button shows the spins left;
 //  - win cards close on their own during autoplay (short timed close), as in Time's Up;
 //  - hidden when the RGS says the jurisdiction disables it (config.jurisdiction.disabledAutoplay).
@@ -29,7 +29,7 @@ export function openAuto() {
       color:#ffebc3; text-align:center; font:700 clamp(16px,2.5vh,22px)/1.2 HubrisBody;
       padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); }
     #hb-auto *, #hb-auto { box-sizing:border-box; }
-    #hb-auto section { width:min(100%,540px); border:clamp(12px,2.2vh,24px) solid transparent; border-image:url(assets/ui/slab-blank.webp) 24% stretch;
+    #hb-auto section { width:min(100%,540px); border:clamp(12px,2.2vh,24px) solid transparent; border-image:url(assets/frame/slim.webp) 132 stretch;
       display:grid; justify-items:center; align-items:center; gap:clamp(10px,2vh,24px); padding:clamp(12px,3vh,32px); outline:0;
       background:#120e0b padding-box; max-height:100%; overflow:auto; touch-action:pan-y; }
     #hb-auto h2,#hb-auto p { margin:0; text-wrap:balance; }
@@ -42,16 +42,16 @@ export function openAuto() {
     #hb-auto .ha-choices { width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
     #hb-auto button { font:inherit; position:relative; isolation:isolate; background:none; border:0; padding:6px 12px; cursor:pointer;
        min-height:44px; height:clamp(44px,7.2vh,68px); min-width:0; }
-    #hb-auto button:before { content:''; position:absolute; inset:0; z-index:-1; border-image:url(assets/ui/slab-blank.webp) 24% fill / 14px stretch; filter:brightness(.55) sepia(.6) saturate(3.8) hue-rotate(338deg); }
+    #hb-auto button:before { content:''; position:absolute; inset:0; z-index:-1; border-image:url(assets/keys/slab-fire.webp) 24% fill / 14px stretch; filter:none; }
     #hb-auto .ha-back { width:45%; }
-    #hb-auto .ha-back:before { filter:brightness(.48) saturate(.6); }
+    #hb-auto .ha-back:before { border-image-source:url(assets/keys/slab.webp); filter:none; }
     #hb-auto button:active { transform:scale(.96); }
     #hb-auto button:focus-visible { outline:2px solid #f9d183; }
     @media(max-height:480px){ #hb-auto section{ gap:6px; padding:8px 16px; border-width:10px; } }
   </style>
   <section tabindex="-1">
-    <header><img src="assets/ui/btn-auto.webp" alt=""><h2>Autoplay</h2></header>
-    <p>Press SPIN to stop. Autoplay also stops when Wax Flight starts or your balance runs short.</p>
+    <header><img src="assets/keys/key-auto.webp" alt=""><h2>Autoplay</h2></header>
+    <p>Press SPIN to stop. Autoplay also stops when a flight starts or your balance runs short.</p>
     <div class="ha-price"><strong>Each spin</strong></div>
     <div class="ha-choices">${[10,25,50,100].map(n => `<button type="button" data-count="${n}">${n} spins</button>`).join('')}</div>
     <button type="button" class="ha-back">Back</button>

@@ -1,0 +1,16 @@
+h2-wing-g.png
+size: 1024,256
+filter: Linear,Linear
+pma: false
+outer
+  bounds: 3,3,188,124
+middle
+  bounds: 197,3,202,104
+inner
+  bounds: 405,3,171,87
+cuff
+  bounds: 582,3,57,85
+wax_long
+  bounds: 645,3,17,48
+wax_short
+  bounds: 668,3,12,29

@@ -1,0 +1,14 @@
+w-wild-g.png
+size: 1024,256
+filter: Linear,Linear
+pma: false
+mantle
+  bounds: 3,3,228,185
+wing
+  bounds: 237,3,170,169
+head
+  bounds: 413,3,98,99
+curls
+  bounds: 517,3,34,67
+face_blink
+  bounds: 557,3,23,12

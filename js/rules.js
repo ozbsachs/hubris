@@ -1,6 +1,6 @@
 // HUBRIS rules and paytable, behind the info button. A DOM page over the canvas (long text has to scroll on a phone), set in the
 // game's inscription alphabet for display titles and the bundled reading face for the longer rules.
-// Every number comes from assets/rules.json, which tools/make-rules-data.js writes from the tumble engine's math block.
+// Generated at release time from the v3 export and its independently checked trigger rates.
 import { carveTitles, inscription } from './lettering.js';
 import { closeIntro, mountPanel } from './intro.js';
 let X, DATA = null, ROOT = null;
@@ -33,101 +33,127 @@ const pay = v => { let s = v.toFixed(4).replace(/0+$/, '').replace(/\.$/, ''); r
 const DIG = { '0': 'd-0', '1': 'd-1', '2': 'd-2', '3': 'd-3', '4': 'd-4', '5': 'd-5', '6': 'd-6', '7': 'd-7', '8': 'd-8', '9': 'd-9', ',': 'd-comma', 'x': 'd-x', '.': 'd-dot' };
 const digits = s => [...s].map(ch => DIG[ch] ? `<img src="assets/ui/${DIG[ch]}.webp" alt="">` : '').join('');
 
+function flightTable(d,showAnte){
+  const b=d.bonus,S=d.superFlight,t=d.tiers,r=d.roam;
+  const group=n=>n.toLocaleString('en-US');
+  const rows=[
+    ['3','Wax Flight',t.WAX3.spins],['4','Wax Flight',t.WAX4.spins],
+    ['5','Super Sun Flight',t.SUPER5.spins],['6','Super Sun Flight',t.SUPER6.spins],
+    ['7','Hidden Flight',t.HIDDEN.spins],['8+','Max Win',0]
+  ];
+  const rate=(mode,s)=>Number((100*d.odds[mode].discs[s]).toFixed(6))+'%';
+  const chance=(mode,s)=>group(Math.round(1/d.odds[mode].discs[s]));
+  const limit=n=>n+Math.floor((b.maxSpins-n)/b.retrigger)*b.retrigger;
+  const pair=i=>r.multipliers[i].map(x=>x+'x').join(' and ');
+  return [
+    '<h2>Sun Discs</h2>',
+    '<div class="hb-row"><img class="hb-ic" src="assets/sym/s-scatter.jpg" alt=""><p>Count the <b>Sun Discs</b> after the last tumble of a base spin. They do not form clusters. The table shows the award and the chance per spin.</p></div>',
+    '<table class="hb-modes hb-flights"><tr><th>Discs</th><th>Award</th><th>Base</th>'+(showAnte?'<th>Hubris Bet</th>':'')+'</tr>',
+    ...rows.map(([s,label,n])=>'<tr><td>'+s+'</td><td><b>'+label+'</b><br>'+(n?n+' free spins':fmtX(d.cap)+' now')+'</td><td>'+rate('BASE',s)+'</td>'+(showAnte?'<td>'+rate('ANTE',s)+'</td>':'')+'</tr>'),
+    '</table>',
+    '<p>Eight or more Discs end the round immediately at <b>'+fmtX(d.cap)+'</b>, including everything already won. This happens about once in '+chance('BASE','8+')+' base spins. No free spins follow.</p>',
+    '<div class="hb-bonus"><h3>Wax Flight</h3><p>Three Discs start '+t.WAX3.spins+' free spins. Four start '+t.WAX4.spins+'. Wax Flight starts with no scars.</p></div>',
+    '<div class="hb-bonus"><h3>Super Sun Flight</h3><p>Five Discs start '+t.SUPER5.spins+' free spins. Six start '+t.SUPER6.spins+'. You begin with '+S.startScars+' fire scars. Every new Sun is at least '+S.minSun+'x.</p></div>',
+    '<div class="hb-bonus"><h3>Hidden Flight</h3><p>Seven Discs start '+t.HIDDEN.spins+' free spins, about 1 in '+chance('BASE','7')+' base spins'+(showAnte?' with or without Hubris Bet':'')+'. These free spins award at least '+fmtX(t.HIDDEN.minBonusWin)+' in total, subject to the round limit. Hidden Flight cannot retrigger.</p>',
+    '<p>Two roaming wilds stay through every tumble, winning cluster and Sea wash. Symbols fall past them. Each moves '+r.step.join(' or ')+' grid steps between spins. They never overlap or swap places.</p>',
+    '<p>They start at <b>'+pair(0)+'</b>, rise to <b>'+pair(1)+'</b> on spin '+r.boostAt[0]+' and reach <b>'+pair(2)+'</b> on spin '+r.boostAt[1]+'. They combine with other wilds under the same cluster rules.</p></div>',
+    '<h3>Fire scars</h3><p>Wax Flight and Super Sun Flight open each free spin with at least '+b.minIcarus+' Icarus symbols. Hidden Flight opens each with at least '+b.hiddenMinIcarus+'. Each Sun created by a flight leaves a scar on its starting cell, even if the Sea washes that Sun away. Scars stay until the free spins end.</p>',
+    '<p>On a scar, flights that resolve to Sun or Sea go to the <b>Sun about '+Math.round(100*b.scarSunP)+'%</b> of the time and the <b>Sea about '+Math.round(100*(1-b.scarSunP))+'%</b>. A Sun formed there moves up one multiplier step, for example from 5x to 10x, up to '+group(d.ladder.at(-1))+'x. More scars on the same cell still add only one step.</p>',
+    '<h3>More spins</h3><p>During Wax Flight and Super Sun Flight, 3 or more Sun Discs at the end of a free spin add '+b.retrigger+' spins if the full award fits within '+b.maxSpins+' spins. A '+t.WAX3.spins+'-spin start can reach '+limit(t.WAX3.spins)+' spins. A '+t.WAX4.spins+'-spin start can reach '+limit(t.WAX4.spins)+'. Extra Discs on a free spin never change the flight or trigger the instant maximum.</p>'
+  ].join('\n');
+}
+
+function modeTable(d,showAnte,bet,money){
+  const modes=[['BASE','Base game','One base spin.']];
+  if(showAnte)modes.push(
+    ['ANTE','Hubris Bet','The higher price applies to each spin, including autoplay, until you switch it off.'],
+    ['BUY','Wax Flight','Starts '+d.tiers.WAX3.spins+' free spins.'],
+    ['SUPER','Super Sun Flight','Starts '+d.tiers.SUPER5.spins+' free spins with '+d.superFlight.startScars+' fire scars and Suns of '+d.superFlight.minSun+'x or higher.']
+  );
+  const rows=modes.map(([k,label,detail])=>'<tr><td><b>'+label+'</b><br><span>'+detail+'</span></td><td>'+fmtX(d.prices[k])+'</td><td>'+money(bet*d.prices[k])+'</td></tr>');
+  return [
+    '<h2>Modes and prices</h2>',
+    '<table class="hb-modes"><tr><th>Mode</th><th>Price</th><th>At this bet</th></tr>',...rows,'</table>',
+    showAnte?'<p>Hubris Bet costs '+fmtX(d.prices.ANTE)+' the base bet per spin. The chance of three or more Sun Discs rises from about 1 in '+d.odds.BASE.anyOneIn+' spins to 1 in '+d.odds.ANTE.anyOneIn+'. The chances of Hidden Flight and the instant maximum stay the same.</p>':'',
+    showAnte?'<p>Direct flights skip the base spin. Their free-spin rules match the equivalent flight from Sun Discs, but the chances of individual results differ. All symbol awards and the round limit use the base bet.</p>':'',
+    '<p>Approximate chance of reaching '+fmtX(d.cap)+' by any route, per round in each mode.</p>',
+    '<ul>'+modes.map(([k,label])=>'<li><b>'+label+'</b> &middot; 1 in '+d.odds[k].maxOneIn.toLocaleString('en-US')+'</li>').join('')+'</ul>'
+  ].join('\n');
+}
+
 export async function openRules() {
   if (ROOT || X.G.busy) return;
   closeIntro();
   const d = await loadData(); if (ROOT) return;
   const bet = X.STATE.bet, money = units => X.money(Math.round(units));
-  // words: math/tumble/TUMBLE-RULES.md (the math helper's rules lines); every number comes from rules.json (the math)
-  const M = [['Base game', d.prices.BASE, 'One spin of the base game.']];
-  if (!X.G.noBuy) {
-    for (const [mode, name, rule] of [
-      ['BUY', 'Wax Flight', `Starts Wax Flight with ${d.bonus.spins} free spins.`],
-      ['SUPER', 'Sun Flight', d.superFlight ? `Starts Wax Flight with ${d.superFlight.startScars} fire scars already on the board, and its Suns land at x${d.superFlight.minSun} or higher.` : 'Starts Wax Flight with a head start.'],
-      ['ANTE', 'Hubris Bet', 'Increases the chance of Wax Flight on each spin until switched off.'],
-    ]) {
-      const m = X.STATE.modes[mode];
-      if (d.prices[mode] || m?.cost || m?.costMultiplier) M.push([name, X.modeCost(mode), rule]);
-    }
-  }
-  const el = document.createElement('div'); el.id = 'hb-rules'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Rules and paytable');
+  const showAnte = !X.G.noBuy || !!X.REPLAY;
+  const el = document.createElement('div'); el.id = 'hb-rules'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', X.socialText('Rules and paytable'));
   el.innerHTML = `
   <div class="hb-scroll" tabindex="-1"><div class="hb-page">
     <header>
       <img class="hb-logo" src="assets/ui/logo-clean.webp" alt="HUBRIS">
       <div class="hb-upto"><span class="hb-word"></span><span class="hb-dig" aria-label="${fmtX(d.cap)}">${digits(d.cap.toLocaleString('en-US') + 'x')}</span></div>
-      <p class="hb-key"><b>Max win ${fmtX(d.cap)}</b> the bet &middot; <b>RTP ${d.rtp.toFixed(2)}%</b> in the base game</p>
+      <p class="hb-key"><b>Max win ${fmtX(d.cap)}</b> the bet &middot; <b>RTP ${d.rtp.toFixed(2)}%</b> in every mode</p>
     </header>
 
-    <h2>How it pays</h2>
-    <p>HUBRIS is played on 6 columns and 6 rows. <b>5 or more matching symbols touching</b> up, down, left or right form a cluster and pay. The bigger the cluster, the bigger the pay, up to 15 symbols and more. Every cluster on the board pays at once.</p>
+    <h2>Clusters</h2>
+    <p>HUBRIS has 6 columns and 6 rows. A cluster needs <b>5 or more matching symbols</b> connected up, down, left or right. Diagonal contact does not count. A wild may join a cluster that contains at least one matching regular symbol. All clusters on the board win together.</p>
     <h3>Tumbles</h3>
-    <p>Winning symbols vanish, the symbols above fall down, and new symbols drop in from the top. Tumbles go on for as long as new clusters form. The WIN box counts up after every tumble, so it always shows the round's total so far.</p>
-
+    <p>After the opening flights, winning symbols disappear, symbols above them fall and new symbols drop in. The two roaming wilds in Hidden Flight stay in place. Tumbles continue until no more clusters form or the round reaches the maximum. WIN tracks the round total.</p>
     <h2>Paytable</h2>
-    <p class="hb-small">Pay for one cluster by its size, in multiples of the total bet.</p>
+    <p class="hb-small">Each amount is for one cluster, in multiples of the base bet. Clusters of 15 or more use the final column. Open Every size for all amounts.</p>
     <div class="hb-pay">${d.pay.map(p => `
-      <div class="hb-sym"><img src="assets/sym/${p.id}.jpg" alt=""><div><div class="hb-name">${p.name}</div>
+      <div class="hb-sym"><img src="assets/sym/${p.id}-astra.png" alt=""><div><div class="hb-name">${p.name}</div>
         <table>${[0, 1, 2, 5, 10].map(i => `<tr><td>${d.sizes[i]}</td><td>${pay(p.pays[i])}</td></tr>`).join('')}</table></div></div>`).join('')}
     </div>
     <details class="hb-full"><summary>Every size</summary><table class="hb-modes"><tr><th>Symbol</th>${d.sizes.map(z => `<th>${z}</th>`).join('')}</tr>
       ${d.pay.map(p => `<tr><td><b>${p.name}</b></td>${p.pays.map(v => `<td>${pay(v)}</td>`).join('')}</tr>`).join('')}</table></details>
 
     <h2>Icarus</h2>
-    <div class="hb-row"><img class="hb-ic" src="assets/sym/w-wild.jpg" alt=""><p>When no new cluster forms, each Icarus on the board flies, one after another, and the tumbles start again after each flight.</p></div>
+    <div class="hb-row"><img class="hb-ic" src="assets/sym/w-wild-astra.png" alt=""><p><b>Every Icarus on the opening board flies at the same time</b>, before the first cluster is scored. No more Icarus symbols arrive during that spin.</p></div>
     <ul>
-      <li><b>Sun</b>: his cell becomes a <b>Sun</b>, a wild with a multiplier.</li>
-      <li><b>Sea</b>: the sea washes his whole column away and new symbols fall in.</li>
-      <li><b>He Survives</b>: very rarely Icarus reaches the sun and the round pays the max win of ${fmtX(d.cap)}.</li>
+      <li><b>Sun.</b> Icarus becomes a Sun wild with a multiplier.</li>
+      <li><b>Sea.</b> The Sea replaces the symbols in that column, including ordinary Sun wilds formed in the same wave. Sun Discs and the two roaming wilds in Hidden Flight stay in place.</li>
+      <li><b>Survival.</b> If Icarus survives, the round ends at the maximum of ${fmtX(d.cap)}, including earlier wins.</li>
     </ul>
-    <h3>Suns</h3>
-    <p>A Sun is a <b>wild</b>: it joins any cluster it touches, and a cluster with a Sun in it is <b>multiplied by the Sun</b>.</p>
-    <p>A Sun stays on the board, falling with the tumbles, until it joins a win. In that tumble it counts in <b>every cluster it is part of</b>, then it <b>vanishes with the winning symbols</b>.</p>
-    <p>When Suns in a cluster touch, they <b>multiply each other</b> (x2 next to x5 = x10); Suns that do not touch <b>add</b> (x2 and a lone x5 = x7). The game shows the sum on the cluster every time.</p>
-    <p>Sun values are always one of these:</p>
+    <h3>Sun wilds</h3>
+    <p>Each wild counts towards the size of every cluster it joins. An ordinary Sun falls with the tumbles and disappears after contributing to a win. Sun wilds never form a cluster on their own.</p>
+    <p>Within a cluster, wilds connected horizontally or vertically multiply one another. Add the products of separate groups, then multiply the cluster amount by that total. A 2x wild touching a 5x wild gives 10x. The same wilds separated by a regular symbol give 7x.</p>
+    <p>Sun multipliers follow these steps.</p>
     <div class="hb-ladder">${d.ladder.map(v => `<span>x${v}</span>`).join('')}</div>
-
-    <h2>Wax Flight (free spins)</h2>
-    <div class="hb-row"><img class="hb-ic" src="assets/sym/s-scatter.jpg" alt=""><p><b>3 or more Sun Discs</b> on the board when a spin ends start <b>Wax Flight</b> with ${d.bonus.spins} free spins. The Sun Disc pays nothing itself.</p></div>
-    <div class="hb-bonus"><h3>Fire scars</h3><p>${d.bonus.minIcarus ? `Every free spin brings at least ${d.bonus.minIcarus} Icarus. ` : ''}Every Sun leaves a <b>fire scar</b> on its cell for the rest of Wax Flight. The scars feed the flights that follow: a Sun that lands on a fire scar goes up one step in the list above (x2 becomes x3, x5 becomes x10, up to x250).</p></div>
-    <div class="hb-bonus"><h3>More spins</h3><p>3 or more Sun Discs in a free spin add ${d.bonus.retrigger} more free spins, up to ${d.bonus.maxSpins} free spins in all.</p></div>
-
-    ${M.length > 1 ? `<h2>Bonus Buy</h2>
-    <p>Start Wax Flight with ${d.bonus.spins} free spins for ${X.modeCost('BUY').toLocaleString('en-US')}x the bet.${X.STATE.modes.SUPER || d.prices.SUPER ? ` Start Sun Flight for ${X.modeCost('SUPER').toLocaleString('en-US')}x the bet: Wax Flight that begins with ${d.superFlight ? d.superFlight.startScars + ' ' : ''}fire scars already on the board${d.superFlight ? `, with Suns from x${d.superFlight.minSun} up` : ''}.` : ''}${X.STATE.modes.ANTE || d.prices.ANTE ? ` Hubris Bet costs ${X.modeCost('ANTE').toLocaleString('en-US')}x the bet per spin and makes Wax Flight more likely on every spin.` : ''} Choose a flight and confirm the price to start. Wax Flight follows the same rules as in the base game. ${M.some(([name]) => name === 'Hubris Bet') ? 'Hubris Bet changes the price of each spin, including autoplay. Turn it off to return to the base price.' : ''}</p>` : ''}
-
-    <h2>Bet modes</h2>
-    <table class="hb-modes"><tr><th>Mode</th><th>Price</th><th>At your bet</th></tr>
-      ${M.map(([n, p, t]) => `<tr><td><b>${n}</b><br><span>${t}</span></td><td>${p}x</td><td>${money(bet * p)}</td></tr>`).join('')}
-    </table>
+    ${flightTable(d,showAnte)}
+    ${modeTable(d,showAnte,bet,money)}
 
     <h2>Controls</h2>
     <ul>
-      <li><b>SPIN</b> plays one round at the bet shown. During a round, SPIN or a tap on the board skips to its end.${X.G.noSpace ? '' : ' The Space key does the same as SPIN.'}</li>
-      <li><b>- and +</b> beside BET lower and raise the bet, one step at a time, between rounds.</li>
-      ${X.G.noBuy ? '' : '<li><b>BUY</b> opens the flight menu: Wax Flight, Sun Flight and the Hubris Bet switch.</li>'}
+      ${X.REPLAY ? '<li><b>SPIN</b> starts this replay, or plays it again after the result. No balance is used.</li>' : '<li><b>SPIN</b> plays one round at the price shown.</li>'}
+      <li>${X.G.noSkip ? '' : 'Tap the board or SPIN to speed up the current spin: everything still plays, only faster. '}${X.G.noSpace ? '' : 'Space does the same as SPIN. '}Tap a flight card to continue.</li>
+      ${X.REPLAY?'':'<li><b>− and +</b> beside BET, including in the flight menu, change the base bet by one step between rounds.</li>'}
+      ${X.G.noBuy ? '' : '<li><b>BUY</b> opens the flight menu: Wax Flight, Super Sun Flight and the Hubris Bet switch.</li>'}
       ${X.autoDisabled() ? '' : '<li>The <b>circling arrows</b> open autoplay.</li>'}
-      <li>The <b>bolt</b> sets the speed: normal, turbo (one bolt) and super turbo (two bolts).</li>
-      <li>The <b>speaker</b> turns all sound on or off. The <b>M</b> key turns the music on or off.</li>
+      ${X.REPLAY || X.STATE.flags?.disabledTurbo ? '' : '<li>The <b>bolt</b> cycles through normal, turbo and super turbo.</li>'}
+      <li>The <b>speaker</b> opens the volume slider. Tap its speaker to mute or restore all sound. The <b>M</b> key turns the music on or off.</li>
       <li>The <b>gear</b> opens settings: <b>Sound</b> and <b>Music</b> switch on or off, the <b>Music volume</b> and <b>Effects volume</b> sliders set how loud each is${X.STATE.flags?.disabledTurbo ? '' : ', and <b>Normal</b>, <b>Turbo</b> and <b>Super turbo</b> set the speed'}.</li>
       <li>The <b>i</b> opens these rules.</li>
-      <li><b>Back</b> closes any panel (settings, rules, autoplay or the flight menu) without changing anything. The Escape key does the same.</li>
+      <li><b>Back</b> closes any panel (settings, rules, autoplay or the flight menu) and keeps any settings you changed. The Escape key does the same.</li>
       ${X.G.noBuy ? '' : '<li>In the flight menu, <b>BUY</b> on a flight opens a confirm screen with its price: <b>BUY</b> there starts it, <b>Back</b> cancels. The Hubris Bet switch turns the higher spin price on or off.</li>'}
     </ul>
 
     <h2>Good to know</h2>
     <ul>
-      <li>Max win is <b>${fmtX(d.cap)}</b> the bet. A round that reaches it ends there and pays ${fmtX(d.cap)}.</li>
+      <li>Max win is <b>${fmtX(d.cap)}</b> the bet. A round that reaches it ends there and awards ${fmtX(d.cap)}.</li>
       <li>RTP (return to player) is <b>${d.rtp.toFixed(2)}%</b>. It is a long-run average over very many rounds, not a promise for any session.</li>
       <li>Each round's result is decided when the round starts. The tumbles and the flights only show it.</li>
-      ${X.autoDisabled && X.autoDisabled() ? '' : '<li><b>Autoplay</b> (the circling arrows beside SPIN): opens a panel; pick 10, 25, 50 or 100 spins at the price shown to start. The button counts the spins left. Autoplay stops when Wax Flight starts, when the balance cannot pay the next spin, or when you press SPIN or the autoplay button. Win screens close on their own while it runs.</li>'}
-      <li><b>Speed</b> (the bolt beside SPIN): normal, turbo (one bolt) and super turbo (two bolts). Tap SPIN or the board during a round to skip to its end.</li>
-      ${X.STATIC ? '<li>This page is play money only, on a local sample of the math. No real money.</li>' : ''}
+      ${X.autoDisabled && X.autoDisabled() ? '' : '<li><b>Autoplay</b> (the circling arrows beside SPIN): opens a panel; pick 10, 25, 50 or 100 spins at the price shown to start. The button counts the spins left. Autoplay stops when free spins start, when the balance is too low for the next spin, or when you press SPIN or the autoplay button. Win screens close on their own while it runs.</li>'}
+      <li>Expand <b>Every size</b> for the complete symbol table. Tap it again to collapse the table.</li>
+      
     </ul>
-    ${X.rulesExtra(X.G.noBuy && !X.REPLAY ? { ...d, prices: { BASE: d.prices.BASE } } : d, money, X.STATE.levels, X.REPLAY)}
+    ${X.rulesExtra(X.G.noBuy && !X.REPLAY ? { ...d, prices: { BASE: d.prices.BASE } } : d, money, X.STATE.levels, X.REPLAY).replace(/>Sun Flight</g,'>Super Sun Flight<')}
     <div class="hb-foot"><button class="hb-back" type="button">Back</button></div>
   </div></div>
   <button class="hb-close" type="button" aria-label="Close">Back</button>`;
   mountPanel(el); ROOT = el; X.socialize(el);   // Stake.US: Engine's restricted words swapped
+  for (const i of el.querySelectorAll('.hb-sym img, .hb-ic')) { const u = X.symPic(i.getAttribute('src').match(/sym\/(.+?)(?:-astra[.]png|[.]jpg)/)[1]); if (u) i.src = u; }   // the board's own bare symbols, not the old framed tiles
   el.querySelector('.hb-word').append(inscription('Win up to'));
   carveTitles(el, 'h2, h3, .hb-name, .hb-back, .hb-close');
   el.querySelectorAll('.hb-back, .hb-close').forEach(b => b.addEventListener('click', closeRules));
@@ -165,7 +191,7 @@ function injectCss() {
 #hb-rules .hb-name { font: 700 13px/1.2 HubrisTitle; color: #e2c27a; margin-bottom: 3px; }
 #hb-rules .hb-sym table { border-collapse: collapse; font-size: 16px; font-variant-numeric: lining-nums tabular-nums; } #hb-rules .hb-sym td { padding: 0 8px 0 0; }
 #hb-rules .hb-sym td:first-child { color: #b08a3e; }
-#hb-rules .hb-row { display: flex; gap: 12px; align-items: center; } #hb-rules .hb-ic { width: 72px; height: 72px; border-radius: 8px; flex: none; border: 1px solid #5a4224; }
+#hb-rules .hb-row { display: flex; gap: 12px; align-items: center; } #hb-rules .hb-ic { width: 72px; height: 72px; border-radius: 8px; flex: none; }
 #hb-rules .hb-small { font-size: 15px; color: #bfae8c; }
 #hb-rules .hb-ladder { display: flex; flex-wrap: wrap; gap: 6px; }
 #hb-rules .hb-ladder span { font: 700 17px/1 HubrisTitle; color: #f0dca8; background: #3a1410; border: 1px solid #b08a3e; border-radius: 7px; padding: 7px 9px; }
@@ -176,7 +202,7 @@ function injectCss() {
 #hb-rules .hb-modes td { padding: 8px 6px; border-bottom: 1px solid #2a211a; vertical-align: top; } #hb-rules .hb-modes td span { font-size: 15px; color: #bfae8c; }
 #hb-rules .hb-modes td:not(:first-child) { white-space: nowrap; text-align: right; color: #f0dca8; }
 #hb-rules button { appearance: none; background: none; position:relative; isolation:isolate; border:0; cursor:pointer; padding:8px 18px; font-size:16px; }
-#hb-rules button:before { content:''; position:absolute; inset:0; z-index:-1; border-image:url(assets/ui/slab-blank.webp) 24% fill / 13px stretch; filter:brightness(.48) saturate(.6); }
+#hb-rules button:before { content:''; position:absolute; inset:0; z-index:-1; border-image:url(assets/keys/slab.webp) 24% fill / 13px stretch; }
 #hb-rules button:focus { outline: none; } #hb-rules button:focus-visible { box-shadow: 0 0 0 3px #e2c27a66; }
 #hb-rules .hb-close { position: absolute; }
 #hb-rules details.hb-full { margin: 10px 0; overflow-x: auto; } #hb-rules details.hb-full summary { cursor: pointer; color: #e2c27a; font: 700 15px/1.3 HubrisTitle; }
@@ -193,7 +219,12 @@ function injectCss() {
 #hb-rules .hb-page { background: #14100df5; border: none; }
 #hb-rules .hb-sym { min-width: 0; gap: 6px; }
 #hb-rules details.hb-full { touch-action: pan-x pan-y; }
+@media (min-width: 521px) { #hb-rules .hb-pay { grid-template-columns: repeat(3, 1fr); } #hb-rules .hb-sym { gap: 14px; padding: 8px 14px; } #hb-rules .hb-sym img { width: 84px; height: 84px; } }   /* nine symbols, three rows of three */
+@media (max-width: 1080px) {   /* BACK would lie on the page: the text scrolls under a solid strip instead of behind the key */
+  #hb-rules { background: #14100d; } #hb-rules .hb-scroll { top: calc(62px + env(safe-area-inset-top)); padding-top: 0; } #hb-rules .hb-page { padding-top: 10px; }
+}
 @media (max-width: 520px) {
+  #hb-rules .hb-sym:last-child:nth-child(odd) { grid-column: 1 / -1; justify-content: center; }
   #hb-rules .hb-sym { padding: 8px 5px; }
   #hb-rules .hb-sym td { padding-right: 4px; }
   #hb-rules .hb-pay { grid-template-columns: repeat(auto-fit,minmax(153px,1fr)); }
@@ -202,5 +233,6 @@ function injectCss() {
   #hb-rules .hb-modes td:not(:first-child) { overflow-wrap:anywhere; white-space:normal; }
 }
 `;
+  s.textContent += '#hb-rules table.hb-flights td:nth-child(2){text-align:left;white-space:normal} #hb-rules .hb-flights td:first-child{color:#f0dca8;text-align:center;font-weight:bold} #hb-rules .hb-flights th{overflow-wrap:anywhere} @media(max-width:520px){#hb-rules .hb-flights td,#hb-rules .hb-flights th{padding:7px 3px;font-size:13px}#hb-rules table.hb-flights td:nth-child(n+3){font-variant-numeric:tabular-nums;white-space:nowrap}}';
   document.head.appendChild(s);
 }

@@ -1,9 +1,9 @@
 l2-K.png
-size: 512,147
+size: 512,473
 filter: Linear,Linear
 pma: false
 letter
-  bounds: 1,1,126,129
+  bounds: 2,149,328,322
 glint_05
   bounds: 129,1,63,63
 glint_06

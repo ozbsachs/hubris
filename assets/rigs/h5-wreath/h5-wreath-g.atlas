@@ -1,0 +1,14 @@
+h5-wreath-g.png
+size: 1024,256
+filter: Linear,Linear
+pma: false
+right
+  bounds: 3,3,108,193
+left
+  bounds: 117,3,120,188
+tail_l
+  bounds: 243,3,107,66
+tail_r
+  bounds: 356,3,93,61
+knot
+  bounds: 455,3,133,55

@@ -1,0 +1,12 @@
+h3-labyrinth-g.png
+size: 1024,512
+filter: Linear,Linear
+pma: false
+rim
+  bounds: 3,3,250,251
+track
+  bounds: 259,3,229,229
+hub
+  bounds: 494,3,97,97
+bull
+  bounds: 597,3,90,88

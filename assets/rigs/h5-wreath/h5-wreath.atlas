@@ -1,22 +1,14 @@
 h5-wreath.png
-size: 512,113
+size: 1024,256
 filter: Linear,Linear
 pma: false
-branch_r
-  bounds: 1,1,58,111
-branch_l
-  bounds: 61,1,61,109
-tips_r
-  bounds: 124,1,55,55
-tips_l
-  bounds: 181,1,55,53
+right
+  bounds: 3,3,108,193
+left
+  bounds: 117,3,120,188
+tail_l
+  bounds: 243,3,107,66
+tail_r
+  bounds: 356,3,93,61
 knot
-  bounds: 238,1,62,45
-end_l1
-  bounds: 302,1,30,42
-end_r1
-  bounds: 334,1,30,36
-end_l2
-  bounds: 366,1,21,33
-end_r2
-  bounds: 389,1,19,30
+  bounds: 455,3,133,55

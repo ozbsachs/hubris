@@ -1,10 +1,10 @@
-// HUBRIS shared helpers for the bonus stage (bonus.js, buy.js, wintier.js): screen-space particles, light rays,
+// HUBRIS shared helpers for the bonus stage (bonus.js, buy.js, wintier.js): screen-space particles,
 // the carved plaque, full-screen cards that wait for a tap. Everything takes the game context `X` built in game.js.
 // No fonts anywhere: every word is Recraft lettering (src/assets/ui/t-*.webp, l-*.webp), every number the carved digits.
 
 export const BONUS_ASSETS = [
   // lettering (tools/cut-bonus-art.py)
-  ...['t-waxflight', 't-fatherson', 't-eclipse', 't-lastflight', 't-thefall', 't-megawin', 't-epicwin', 't-maxwin', 't-guided', 't-taptostart',
+  ...['t-waxflight', 't-fatherson', 't-eclipse', 't-lastflight', 't-thefall', 't-megawin', 't-epicwin', 't-maxwin', 't-magma', 't-enigma', 't-guided', 't-taptostart',
     't-spinsleft', 't-spinleft', 't-sunduel', 't-seaduel', 't-buy', 't-back', 't-on', 't-off', 't-bonusbuy',
     'l-wax', 'l-father', 'l-eclipse', 'l-lastflight', 'l-fall', 'l-boost', 'l-fate'].map(k => [k, `assets/ui/${k}.webp`]),
   ...['daedalus', 'banner', 'sunorn', 'wheel'].map(k => [k, `assets/bonus/${k}.webp`]),
@@ -18,14 +18,6 @@ export const bonusMeta = () => BM;
 // code-drawn soft shapes (light only; the painted art carries the look)
 function makeTextures() {
   const { tex, canvasTex } = X;
-  tex.rays = canvasTex(512, 512, (g, w, h) => {   // soft gold god-rays for win tiers and the wheel
-    g.translate(w / 2, h / 2);
-    for (let i = 0; i < 18; i++) {
-      g.rotate(Math.PI * 2 / 18);
-      const gr = g.createLinearGradient(0, 0, 0, -w / 2); gr.addColorStop(0, 'rgba(255,226,150,0.55)'); gr.addColorStop(1, 'rgba(242,140,40,0)');
-      g.fillStyle = gr; g.beginPath(); g.moveTo(-6, 0); g.lineTo(-30, -w / 2); g.lineTo(30, -w / 2); g.lineTo(6, 0); g.fill();
-    }
-  });
   tex.feather = canvasTex(48, 96, (g, w, h) => {   // a small drifting feather
     g.translate(w / 2, h); g.strokeStyle = 'rgba(120,96,70,.9)'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(4, -h * .5, 0, -h + 4); g.stroke();
     const gr = g.createLinearGradient(-w / 2, 0, w / 2, 0); gr.addColorStop(0, 'rgba(236,226,206,.95)'); gr.addColorStop(1, 'rgba(196,182,160,.9)');
@@ -54,7 +46,9 @@ export function amount(units, w, h, useMoney = true, reuse) {
 // the carved stone plaque with a dark panel; returns {c, panel:{x,y,w,h}} in its own units (width = w, centred on 0,0)
 export function plaque(w) {
   const c = new X.PIXI.Container(), s = spr('banner'); fitW(s, w); c.addChild(s);
-  const k = w / X.tex.banner.width, [px0, py0, px1, py1] = BM.bannerPanel, bw = X.tex.banner.width, bh = X.tex.banner.height;
+  // the dark field as painted: meta's bannerPanel box ran to the frame's outer right and bottom edge, so every amount sat right of
+  // centre and low, its $ across the bottom moulding
+  const k = w / X.tex.banner.width, [px0, py0, px1, py1] = [180, 184, 920, 330], bw = X.tex.banner.width, bh = X.tex.banner.height;
   const panel = { x: (px0 - bw / 2) * k, y: (py0 - bh / 2) * k, w: (px1 - px0) * k, h: (py1 - py0) * k };
   return { c, panel, h: bh * k };
 }

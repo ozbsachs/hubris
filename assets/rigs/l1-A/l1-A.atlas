@@ -1,9 +1,9 @@
 l1-A.png
-size: 512,128
+size: 512,454
 filter: Linear,Linear
 pma: false
 letter
-  bounds: 1,1,129,126
+  bounds: 2,130,350,322
 glint_06
   bounds: 132,1,45,63
 glint_07
